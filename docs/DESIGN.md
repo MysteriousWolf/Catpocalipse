@@ -40,10 +40,31 @@ Every region has its own mood, look and way of life. The weather is global: it i
 - **Dark region:** a darker, more dangerous mood.
 - **Country:** farm cats who live very differently. Stronger than city cats, but with less technology.
 
+The whole map is open from the start. What changes is how the locals treat you, depending on the story and your standing with them: some chase you out, some are wary, friendly factions welcome you.
+
+## Missions
+
+Most missions can be played in more than one way: quietly or loudly, cleanly or aggressively. The game remembers which.
+
+## The player's cat
+
+- Third person by default, with a first-person view.
+- Fur cuts and outfits.
+- The body changes with how you live: fitter and stronger, or fat and slow.
+- The story follows a duo, one male and one female cat.
+- A defeated cat wakes up at a vet or a shelter with a penalty. The game never ends there.
+
+## Gear
+
+- Cat weapon dealers sell gear, from simple tricks up to late-game laser eyes.
+- Skateboards as vehicles.
+
 ## Looking after yourself
 
 - There is a small chance of catching ticks and other parasites.
 - Tall grass, fields and pushing straight through bushes are risky. The paths cats have worn through the bushes are safe.
+- It shows on the cat (scratching, dull coat, tiring sooner) and builds up slowly.
+- Cats groom themselves, and also need grooming from and for friends, as social cats do.
 - Living well, eating well and rising in the "food chain" keep the risk down.
 
 ## Music
@@ -53,6 +74,8 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- What parasites do to a cat, and how they are cured.
+- The main story's big problem.
+- Whether animals talk, and how.
+- What cats use as money.
 - When and how the one tragedy happens.
 - What a good and a bad ending look like.
