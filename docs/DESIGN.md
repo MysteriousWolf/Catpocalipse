@@ -60,6 +60,7 @@ The story follows two cats, one male and one female.
 - You start as the male cat. The female cat joins through an introductory mission, once the two have got along.
 - How they meet: a turf war in one of the first missions. She fights for the enemy, a bad group whose ideas she only half believes in. When that group's boss is gone, nothing binds her any more, and she comes round to your side.
 - Their arc: enemies, then friends, then lovers. She is prickly and proud on the outside and slowly warms up, tsundere style.
+- The relationship can be ruined. Keeping it good is easy; being a clear jerk is clearly punished, whichever of the two you are playing.
 - From then on you can switch between them more or less freely.
 - In some missions you play one and the computer plays the other.
 - Each has distinct abilities, so one or the other suits a mission better.
@@ -81,6 +82,10 @@ Animals make real animal sounds, and subtitles say what they mean. A fun mode tu
 - Cat weapon dealers sell gear, from simple tricks up to laser eyes. The wildest gear, laser eyes included, comes after the ending.
 - Skateboards as vehicles.
 
+## Money
+
+Two kinds: favours, because every animal remembers what it owes and is owed, and for everyday trades the shiny things that get lost, such as keys and earrings.
+
 ## Looking after yourself
 
 - There is a small chance of catching ticks and other parasites.
@@ -100,6 +105,5 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 - The duo's names and looks, and which signature ability each has.
 - What happens to the enemy boss in the opening.
 - Whether people are ever seen.
-- What cats use as money.
 - When and how the one tragedy happens.
 - What a good and a bad ending look like.
