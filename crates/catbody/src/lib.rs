@@ -4,8 +4,20 @@
 //! change existing fields only together with `catfur` and `game`.
 use glam::{Affine3A, Vec2, Vec3};
 
+pub mod anatomy;
+pub mod asset;
+#[cfg(feature = "bake")]
+pub mod bake;
+pub mod demo;
+pub mod math;
+pub mod muscles;
+pub mod rig;
+pub mod shape;
+pub use rig::{CatRig, Footfall};
+pub use shape::Shape;
+
 /// What the animator needs to know about a cat, from the simulation or the network.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct CatPose {
     pub pos: Vec3,
     pub yaw: f32,

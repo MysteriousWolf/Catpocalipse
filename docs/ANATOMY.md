@@ -1,13 +1,27 @@
 # Anatomy, movement and fur: what is based on what
 
-## Measured or published
+The cat lives in `crates/catbody`: skeleton, muscles, baked body, animator. The fur is drawn by `crates/catfur`.
+
+## Published, and read for this version
+
+According to PubMed. "Full text" or "abstract" says how much was read.
+
+| Used for | What it says | Source |
+|---|---|---|
+| When a walk becomes a trot; hip height; stalking crouch | Walk to trot at about 1 m/s (Froude number 0.5). Cats walk on more flexed limbs than long-distance walkers. Crouched walking has evenly spaced footfalls, about 25 % apart, and recovers little energy (17.6 ± 11.3 %) | Bishop et al. 2008, full text, [10.1371/journal.pone.0003808](https://doi.org/10.1371/journal.pone.0003808) |
+| Back bends in the gallop only | Lumbar movement is substantial in the gallop and half-bound, small in walk and trot | English 1980, abstract, [10.1002/jmor.1051650106](https://doi.org/10.1002/jmor.1051650106) |
+| Shoulder blade slides and turns | Shoulder muscles move and rotate the scapula, which lengthens the step | English 1978, abstract, [10.1242/jeb.76.1.105](https://doi.org/10.1242/jeb.76.1.105) |
+| Paw rolls over its toes | The toe joint extends steadily through stance and flexes quickly before lift-off | Trank & Smith 1996, abstract, [10.1152/jn.1996.75.2.678](https://doi.org/10.1152/jn.1996.75.2.678) |
+| Slow walking | At 0.5–0.8 m/s over ground, steps are longer and diagonal support is favoured | Audet et al. 2026, abstract, [10.1152/jn.00240.2026](https://doi.org/10.1152/jn.00240.2026) |
+| Speeds of trot and gallop | Trot and gallop both seen at 2.25 m/s, gallop to 4 m/s; gallop at 2.1 m/s in the second paper | Smith et al. 1993, abstract, [10.1007/BF00230301](https://doi.org/10.1007/BF00230301); Hoy & Zernicke 1985, abstract, [10.1016/0021-9290(85)90044-2](https://doi.org/10.1016/0021-9290(85)90044-2) |
+
+These set when and which way a part moves. No joint-angle curve was copied from any of them.
+Goslow, Reinking & Stuart 1973 ([10.1002/jmor.1051410102](https://doi.org/10.1002/jmor.1051410102)) is the obvious source for hind-limb angles, but neither text nor abstract was available, so nothing here rests on it.
+
+## Listed for the first version, not read again
 
 | Used for | Source |
 |---|---|
-| Hindlimb joint behaviour across gaits | Goslow, Reinking & Stuart 1973, [10.1002/jmor.1051410102](https://doi.org/10.1002/jmor.1051410102) |
-| Scapula rotates and slides on the ribcage | English 1978, [10.1002/jmor.1051560209](https://doi.org/10.1002/jmor.1051560209) |
-| Lumbar spine flexes in the gallop, barely in the walk and trot | English 1980, [10.1002/jmor.1051650106](https://doi.org/10.1002/jmor.1051650106) |
-| Stalking crouch and footfall pattern | Bishop et al. 2008, [10.1371/journal.pone.0003808](https://doi.org/10.1371/journal.pone.0003808) |
 | Jumping: take-off velocity | Harris & Steudel 2002, [10.1242/jeb.205.24.3877](https://doi.org/10.1242/jeb.205.24.3877) |
 | Tail as a balancing organ | Walker et al. 1998, [10.1016/s0166-4328(97)00101-0](https://doi.org/10.1016/s0166-4328(97)00101-0) |
 | Righting reflex | Arabyan & Tsai 1998, [10.1007/s004220050488](https://doi.org/10.1007/s004220050488); O'Leary & Ravasio 1984, [10.1007/BF00317934](https://doi.org/10.1007/BF00317934) |
@@ -17,18 +31,43 @@
 | Shell fur | Lengyel et al. 2001, [Real-Time Fur over Arbitrary Surfaces](https://hhoppe.com/proj/fur/) |
 | Hair shading | Kajiya & Kay 1989; Scheuermann 2004 |
 
-The papers were found through PubMed. For most of them only the abstract was read, so they set how a part moves, not exact curves.
+For most of these only the abstract was read.
 
 ## Estimated
 
-- **Bone lengths and joint positions are proportional estimates**, not values from a morphometric table. Boonsri et al. 2019 ([10.1007/s12565-019-00480-8](https://doi.org/10.1007/s12565-019-00480-8)) measured cat bones, but its tables were not available. The rig lives in one file, `src/cat/anatomy.ts`, so measured lengths can replace the estimates.
-- The vertebral count (C7 T13 L7 S3, 20 caudal) is standard textbook anatomy and was not checked against a cited source. The sacrum is one bone in the rig.
-- Muscle volumes, fur length by region and spring constants were tuned by eye.
+- **Bone lengths and joint positions** are proportional estimates, not values from a table. Boonsri et al. 2019 ([10.1007/s12565-019-00480-8](https://doi.org/10.1007/s12565-019-00480-8)) measured cat bones, but its tables were not available. All lengths are in `src/anatomy.rs`, so measured ones can replace them.
+- **Vertebrae** (7 neck, 13 chest, 7 lumbar, sacrum as one bone, 20 tail) follow textbook anatomy; not checked against a source.
+- **The pantograph rule** (thigh roughly parallel to the long foot bones) is a common simplification of the hind limb, not something measured here.
+- **Muscle sizes, spring stiffness, damping, angle limits, stance share and stride length by speed** were tuned by eye and by the tests.
+- **Kitten proportions** (head, eyes, leg and tail length by age) were tuned by eye. `age` is a slider from 0 to 1, not a number of weeks.
+- **8.2 m/s sprint** is a game speed, beyond the speeds in the papers above.
 
 ## How it is built
 
-1. **Skeleton.** 70 bones. The scapula has no bony joint to the trunk and slides on the ribcage.
-2. **Body.** Muscle and fat volumes are blended as signed distance fields over the skeleton, meshed, simplified to four levels of detail, and skinned.
-3. **Animation.** Nothing is keyframed. Gaits are footfall timings, limbs are solved to paws locked to the ground, and the spine, scapulae and tail follow.
-4. **Fur.** Shells for the undercoat, individual ribbons for guard hairs and whiskers. Each bone carries a damped spring that drags the fur when the cat accelerates. Hackles rise with fear, rain mats the coat, and scars part it.
-5. **Coats.** A seed picks simplified alleles (orange, agouti, dilute, tabby, white spotting, colourpoint, long hair) and the shader turns them into colour.
+1. **Skeleton.** 70 bones, plus three soft ones: belly pouch and both flanks. The shoulder blade has no joint to the trunk; it slides on the ribs.
+2. **Body.** Muscle and fat volumes are blended as distance fields over the skeleton, meshed, reduced to four levels of detail, and skinned. `cargo run --release -p catbody --features bake --bin bake` writes `assets/cat.bin` and `assets/skeleton.bin` in about 15 seconds. The proportions differ from the old game's, so `public/cat.bin` does not fit this skeleton.
+3. **Weight.** Hips and shoulders each have a height and a speed. Gravity pulls them down, every standing leg pushes up according to its load. Steps, stairs and landings use this one mechanism. Landings are damped so that the body stops before the ground.
+4. **Legs.** Each paw has its own clock and stays where it was put until it lifts. The hind limb is solved as a chain of three, the foreleg with a turning shoulder blade.
+5. **Trunk and head.** The back bends in the gallop, hips and chest roll with the load, the neck keeps the head level.
+6. **Tail.** 20 joints with bending stiffness and damping, pushed by the pelvis. No joint may turn faster than 12 rad/s.
+7. **Flesh.** Each muscle thickens as it shortens, so that its volume stays roughly the same, tightens when its leg carries weight, and swings a little after a jolt. The belly pouch and flanks hang on springs.
+8. **Growing up.** `Shape { age, build }` scales the bones of the one baked mesh while the game runs. `Shape::morph` adds the larger eyes and shorter muzzle.
+9. **Fur and coats.** Described in `crates/catfur`.
+
+## Checked by tests
+
+`cargo test --release -p catbody` plays 33 scenes and fails when a limit is broken. An adult at 60 frames a second:
+
+| | Walk | Trot | Gallop | Worst scene |
+|---|---|---|---|---|
+| Standing paw slips | 1.0 mm | 4.4 mm | 4.4 mm | 10.9 mm, climbing |
+| Fastest limb joint | 21 rad/s | 30 rad/s | 71 rad/s | 96 rad/s, start of a sprint |
+| Fastest tail joint | 0.3 rad/s | 0.6 rad/s | 1.6 rad/s | 12 rad/s, sitting down and leaping |
+
+Bones keep their length to within 3 mm and no paw joint goes below the ground. The adult is held to these limits at 60, 90 and 144 frames a second, and everything stays bounded from 15 to 144 and with uneven frames.
+
+**Not tested:** whether it matches filmed cats. The movement was judged by eye from film strips.
+
+## Looking at it
+
+`cargo run --release -p catbody --example strip -- walk,gallop --view side,front --skeleton --out strip.png`. The scenes are in `src/demo.rs`, the options at the top of `examples/strip.rs`.

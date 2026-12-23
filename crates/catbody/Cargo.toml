@@ -4,5 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The mesh baker, only needed to rebuild assets/cat.bin.
+bake = ["dep:meshopt"]
+
 [dependencies]
 glam.workspace = true
+meshopt = { version = "0.7", optional = true }
+
+[dev-dependencies]
+png = "0.18"
+
+[[bin]]
+name = "bake"
+required-features = ["bake"]
+
