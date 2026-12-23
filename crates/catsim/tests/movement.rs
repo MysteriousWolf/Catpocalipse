@@ -267,3 +267,24 @@ fn every_house_has_a_climbable_way_onto_its_roof() {
         );
     }
 }
+
+#[test]
+fn gets_over_thin_fences_instead_of_bouncing_on_the_edge() {
+    let away = |x: f64, z: f64| hypot(x, z);
+    for height in [0.7, 0.95, 1.3, 1.75, 2.1] {
+        for angle in [0.0, 0.3, 0.6] {
+            let mut world = Collision::default();
+            world.add_box(0.0, 1.2, (3.0, 0.035), (0.0, height), Material::Wood);
+            let mut m = cat();
+            let steer = |jump| Steer { x: sin(angle), z: cos(angle), sprint: true, crouch: false, jump };
+            let mut mantles = 0;
+            for charge in [0.3, 1.5] {
+                let mut events = run(&world, &mut m, steer(true), charge);
+                events.extend(run(&world, &mut m, steer(false), 1.5));
+                mantles += events.iter().filter(|e| **e == MoveEvent::Mantle).count();
+            }
+            assert!(m.z > 1.5, "{height} m at {angle}: still at {:.2} after {:.1} m", m.z, away(m.x, m.z));
+            assert!(mantles <= 2, "{height} m at {angle}: hauled itself up {mantles} times");
+        }
+    }
+}

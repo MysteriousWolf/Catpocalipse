@@ -611,3 +611,22 @@ fn a_long_session_stays_healthy() {
     }
     assert!(m.bar().song >= 1);
 }
+
+#[test]
+fn it_steps_back_for_a_call_and_returns() {
+    let level = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+    let play = |duck: bool| {
+        let (mut m, c) = Music::new(SR, 4, Quality::Low, State::default());
+        let mut x = vec![0.0; 48_000 * 2 * 4];
+        let mut out = vec![];
+        for on in [false, true, false] {
+            c.duck(if on && duck { 1.0 } else { 0.0 });
+            m.fill(&mut x);
+            out.push(level(&x[48_000 * 6..]));
+        }
+        out
+    };
+    let (a, b) = (play(true), play(false));
+    let db = |i: usize| 20.0 * (a[i] / b[i]).log10();
+    assert!(db(0).abs() < 0.01 && (db(1) + 7.0).abs() < 0.2 && db(2).abs() < 0.2, "{a:?} {b:?}");
+}

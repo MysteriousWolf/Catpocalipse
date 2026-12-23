@@ -10,8 +10,8 @@ use crate::town::Cover;
 /// Chance of a tick per metre walked through each cover, for a cat in average shape.
 fn ticks_per_metre(cover: Cover) -> f64 {
     match cover {
-        Cover::Bush => 0.006,
-        Cover::TallGrass => 0.004,
+        Cover::Bush => 0.011,
+        Cover::TallGrass => 0.008,
         _ => 0.0,
     }
 }

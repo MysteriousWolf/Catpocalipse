@@ -94,6 +94,7 @@ pub(crate) struct Shared {
     night: AtomicU32,
     leitmotif: AtomicU32,
     volume: AtomicU32,
+    duck: AtomicU32,
     /// One bit per stinger, taken by the audio side.
     stingers: AtomicU32,
 }
@@ -142,6 +143,15 @@ impl Control {
     }
     pub fn volume(&self, x: f32) {
         self.0.volume.store(unit(x, 0.0, 1.0, 1.0).to_bits(), Relaxed);
+    }
+    /// Steps back for something the player must hear, such as an animal's call:
+    /// 0 not at all, 1 by 7 dB. Quick to go down, slow to come back. Not part of
+    /// [`State`], because it comes from the sound mixer and not from the game.
+    pub fn duck(&self, x: f32) {
+        self.0.duck.store(unit(x, 0.0, 1.0, 0.0).to_bits(), Relaxed);
+    }
+    pub(crate) fn ducked(&self) -> f32 {
+        f32::from_bits(self.0.duck.load(Relaxed))
     }
     pub fn leitmotif(&self, id: u32) {
         self.0.leitmotif.store(id, Relaxed);

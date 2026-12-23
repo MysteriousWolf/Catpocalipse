@@ -1,0 +1,58 @@
+# name kind shape animal source from to [options]
+# options: lo/hi cut below/above (Hz); nr=dB noise reduction with quiet=from-to as the
+# sample of the background; in/out fades (s); gain (dB); q Vorbis quality
+meow_heis_1   Meow Voiced heis  notrip   0.36  1.56  lo=330 nr=12 quiet=1.56-1.8
+meow_heis_2   Meow Voiced heis  notrip   2.52  3.62  lo=330 nr=12 quiet=1.56-1.8
+meow_heis_3   Meow Voiced heis  notrip   3.78  4.80  lo=330 nr=12 quiet=4.85-5.15
+meow_heis_4   Meow Voiced heis  notrip   6.86  8.42  lo=330 nr=12 quiet=1.56-1.8
+meow_heis_5   Meow Voiced heis  pleading 0.14  1.80  lo=330
+meow_heis_6   Meow Voiced heis  pleading 3.36  5.02  lo=330
+meow_siam     Meow Voiced siam  siamese  0.00  1.07  lo=200 in=0.02 out=0.07
+meow_gata     Meow Voiced gata  gata     0.00  0.92  lo=350 nr=14 quiet=1.2-1.7 in=0.015
+meow_socks_1  Meow Voiced socks socks    0.26  1.18  lo=400 nr=14 quiet=1.2-1.8 out=0.12
+meow_socks_2  Meow Voiced socks socks    1.92  2.86  lo=400 nr=14 quiet=1.2-1.8 out=0.12
+mew_joven     Mew  Voiced joven joven    0.02  0.82  lo=550 nr=14 quiet=0.85-1.1 in=0.03
+trill_niaou   Trill Voiced niaou niaou   0.08  0.98  lo=300
+yowl_tom_1    Yowl Voiced tom   tomcat   3.72  5.98  lo=300 nr=20 quiet=6.2-7.6
+yowl_tom_2    Yowl Voiced tom   tomcat   7.86  11.10 lo=230 nr=20 quiet=6.2-7.6
+yowl_tom_3    Yowl Voiced tom   tomcat   15.42 17.46 lo=300 hi=3300 nr=24 quiet=17.8-19.8
+yowl_tom_4    Yowl Voiced tom   tomcat   23.50 27.06 lo=300 hi=2600 nr=26 quiet=27.5-30
+chatter_1     Chatter Hit    holly birds 0.42  1.02  lo=800 nr=16 quiet=2.8-3.4
+chatter_2     Chatter Hit    holly birds 1.62  2.36  lo=800 nr=16 quiet=2.8-3.4
+hiss_zabu     Hiss Noise zabu   hiss     1.22  2.12  lo=250 nr=12 quiet=0.1-0.6
+purr_mysid    Purr Loop mysid   mysid    0.60  6.40  lo=30
+purr_insane   Purr Loop insane  insane   0.00  10.3  lo=18
+purr_bertie   Purr Loop bertie  bertie   0.10  8.60  lo=18
+purr_whisk    Purr Loop whisk   whisk    0.10  9.60  lo=25
+growl_small   DogGrowl Noise dogs growls 0.02  2.70  lo=60
+growl_large   DogGrowl Noise dogl growll 0.02  2.05  lo=40
+yowl_duel_1   Yowl Voiced tom2  duel     3.12  4.46  lo=200 hi=3000 nr=20 quiet=4.8-6.6
+yowl_duel_2   Yowl Voiced tom2  duel     18.16 20.52 lo=220 hi=3000 nr=20 quiet=4.8-6.6
+yowl_duel_3   Yowl Voiced tom2  duel     27.26 30.32 lo=200 hi=3000 nr=20 quiet=4.8-6.6
+whine_jem_1   Whine Noise  jem  jem      0.03  1.14  lo=450 nr=12 quiet=2.65-2.9
+whine_jem_2   Whine Noise  jem  jem      1.36  2.40  lo=450 nr=12 quiet=2.65-2.9
+whine_jem_3   Whine Voiced jem  jem      3.42  4.04  lo=450 nr=12 quiet=2.65-2.9
+yip_jem_1     Bark Hit     jem  jem      3.04  3.33  lo=400
+yip_jem_2     Bark Hit     jem  jem      4.80  5.24  lo=400
+gull_laugh    Gull Hit     gull1 gull1   0.02  3.12  lo=500 nr=10 quiet=13.6-14.8 q=2
+gull_mew_1    Gull Hit     gull1 gull1   6.22  7.24  lo=500 nr=10 quiet=13.6-14.8
+gull_mew_2    Gull Hit     gull1 gull1   7.86  8.94  lo=500 nr=10 quiet=13.6-14.8
+gull_mew_3    Gull Hit     gull1 gull1   12.34 13.36 lo=500 nr=10 quiet=13.6-14.8
+gull_long     Gull Hit     gull2 gull2   0.04  3.80  lo=600 nr=10 quiet=3.85-4.2 q=2
+rain_1        Rain Loop    rain rain     1     21    lo=120 q=2
+rain_2        Rain Loop    rain rain     22    43    lo=120 q=2
+thunder_1     Thunder Hit  sky  thunder  0.93  12.0  lo=25 out=4 q=1
+step_hard_1   StepHard Hit s1   indoors  0.095 0.200 lo=60 in=0.003 out=0.03
+step_hard_2   StepHard Hit s1   indoors  0.200 0.300 lo=60 in=0.003 out=0.03
+step_gravel_1 StepGravel Hit s2 gravel   0.04  0.28  lo=200 in=0.01 out=0.08
+step_gravel_2 StepGravel Hit s2 gravel   0.60  0.84  lo=200 in=0.01 out=0.08
+step_gravel_3 StepGravel Hit s2 gravel   1.10  1.40  lo=200 in=0.01 out=0.10
+step_gravel_4 StepGravel Hit s2 gravel   1.69  1.95  lo=200 in=0.01 out=0.08
+step_gravel_5 StepGravel Hit s2 gravel   2.20  2.48  lo=200 in=0.01 out=0.10
+step_gravel_6 StepGravel Hit s2 gravel   2.71  3.05  lo=200 in=0.01 out=0.12
+sparrow_1     Songbird Hit sparrow sparrow 0.05 0.44 lo=500
+sparrow_2     Songbird Hit sparrow sparrow 0.66 1.05 lo=500
+sparrow_3     Songbird Hit sparrow sparrow 1.27 1.66 lo=500
+blackbird_1   Songbird Hit amsel blackbird 0.00 1.62 lo=700
+blackbird_2   Songbird Hit amsel blackbird 0.00 2.96 lo=700
+blackbird_3   Songbird Hit amsel blackbird 2.93 4.20 lo=700

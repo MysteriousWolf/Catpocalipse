@@ -104,12 +104,13 @@ static CAT: SpeciesData = SpeciesData {
     urges: crate::mind::CAT_URGES,
 };
 
-/// A medium dog: a little faster than a cat on the flat, and helpless in front of a wall.
+/// A medium dog: a cat at full sprint just about gets away, one that dawdles does not. Helpless in front
+/// of a wall.
 static DOG: SpeciesData = SpeciesData {
     body: Body {
         stalk: 0.8,
         walk: 1.9,
-        sprint: 8.6,
+        sprint: 7.8,
         climb: 0.0,
         leap: 0.75,
         hop: 0.35,

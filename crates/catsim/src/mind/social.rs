@@ -24,13 +24,16 @@ impl World {
         let rain = self.weather.rain;
         if cat.mind.drives.shelter.is_some() {
             let deserted = leader.is_some_and(|l| cat.distance(&self.cats[l]) > 20.0);
-            if rain < DRIZZLE || deserted {
+            // A follower is back at its leader's side as soon as the rain lets up.
+            let duty = leader.is_some() && self.weather.is_easing();
+            if rain < DRIZZLE || deserted || duty {
                 self.cats[i].mind.drives.shelter = None;
                 self.cats[i].mind.rest = 1.0;
             }
             return;
         }
-        if rain < POURING || cat.minds_rain() <= 0.0 {
+        let nearly_over = leader.is_some() && self.weather.is_easing();
+        if rain < POURING || nearly_over || cat.minds_rain() <= 0.0 {
             return;
         }
         let here = cat.motion_point();

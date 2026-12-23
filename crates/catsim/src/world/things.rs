@@ -27,6 +27,10 @@ impl Default for Weather {
 }
 
 impl Weather {
+    /// The rain has turned, and what still falls is the end of it.
+    pub fn is_easing(&self) -> bool {
+        !self.raining
+    }
     pub(super) fn step(&mut self, rng: &mut Rng) {
         self.changes_in -= TICK;
         if self.changes_in < 0.0 {

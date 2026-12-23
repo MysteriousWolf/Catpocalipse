@@ -93,7 +93,9 @@ impl Step<'_> {
             self.events.push(MoveEvent::Grab);
             return true;
         }
-        if speed > 0.0 {
+        // On the way up over an edge the push forward is kept, or a cat would never get past a thin fence.
+        let clears = m.vy > 0.0 && m.air < m.hold && m.y + 0.2 > shape.top;
+        if speed > 0.0 && !clears {
             m.vx += wall.nx * speed;
             m.vz += wall.nz * speed;
             if speed > 3.2 {

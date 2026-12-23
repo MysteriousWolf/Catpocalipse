@@ -19,3 +19,8 @@ They come from Poly Haven directly, or from two npm packages that redistribute P
 | Birch bark, leaves, litter, flowers | drawn by the script | this project | - |
 
 Licence text: https://creativecommons.org/publicdomain/zero/1.0/
+
+# Other sources
+
+- Sounds: see `assets/sound/CREDITS.md`.
+- Font: Barlow Condensed, SIL Open Font License; licence text in `crates/game/assets/`.

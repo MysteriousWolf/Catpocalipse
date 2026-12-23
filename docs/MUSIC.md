@@ -22,6 +22,7 @@ control.stinger(Stinger::Victory);
 | `night` 0..1 | noon to midnight | darker and more echo at once; slower and more often minor from the next song |
 | `leitmotif` | id of a clan or character, 0 for none | choruses, bridges and bells use that tune from the next section on; the `Leitmotif` stinger quotes it right away |
 | `volume` 0..1 | | glides at once |
+| `duck` 0..1 | steps back by up to 7 dB so that an important call is heard. Fed by `catsound` | down in about 50 ms, back in about half a second |
 | `stinger` | `Found`, `Victory`, `Fail`, `Spotted`, `Meow`, `Leitmotif` | next beat, in the current key and chord |
 
 Districts are not decided yet, so a district is a set of dials and not a name. An id without a hand-written tune gets one made up from the id, always the same. Hand-written ones are taught once at start: `music.teach(CLAN_ID, Motif::from_steps(&[(start, length, step), ...]))`, in sixteenths over two bars and scale steps from the home note.

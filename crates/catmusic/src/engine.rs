@@ -80,6 +80,8 @@ pub struct Engine {
     space: f32,
     energy: f32,
     volume: f32,
+    /// How far the music has stepped back, 0..1.
+    aside: f32,
     master: f32,
     dc: [Biquad; 2],
     limiter: Limiter,
@@ -366,6 +368,7 @@ impl Engine {
             space: st.district.space,
             energy: 0.0,
             volume: st.volume,
+            aside: 0.0,
             master: MASTER[st.style as usize],
             dc: [Biquad::high(24.0, 0.7, sr); 2],
             limiter: Limiter::new(sr),
@@ -803,9 +806,16 @@ impl Engine {
         }
         self.limiter.run(&mut l, &mut r);
         // Volume comes last so that turning it down does not change the sound.
+        let step = |d: f32| 10f32.powf(d * -7.0 / 20.0);
+        let from = step(self.aside);
+        let aim = self.control.ducked();
+        let t = if aim > self.aside { 0.05 } else { 0.5 };
+        self.aside += (aim - self.aside) * (1.0 - (-(BLOCK as f32) / (t * sr)).exp());
+        let by = (step(self.aside) - from) / BLOCK as f32;
         for k in 0..BLOCK {
-            l[k] *= self.volume;
-            r[k] *= self.volume;
+            let g = self.volume * (from + by * k as f32);
+            l[k] *= g;
+            r[k] *= g;
         }
         self.out = [l, r];
     }

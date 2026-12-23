@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Catpocalypse</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0a0e; overflow: hidden; overscroll-behavior: none; }
+  #game { display: block; width: 100%; height: 100%; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
+  #note { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 1.5rem; color: #f5f0e0; background: #0b0a0e; font: 1.2rem/1.5 system-ui, sans-serif; }
+  #note b { display: block; font-size: 2rem; color: #ffc252; }
+  #note[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="note" role="status"><b>Catpocalypse</b><span id="words">Waking the cat. It does this at its own pace.</span></div>
+<canvas id="game" tabindex="0"></canvas>
+<script type="module">
+  const note = document.getElementById('note');
+  const say = (text) => { note.hidden = false; document.getElementById('words').textContent = text; };
+  document.getElementById('game').addEventListener('contextmenu', (e) => e.preventDefault());
+  const start = async () => {
+    const card = await navigator.gpu?.requestAdapter();
+    if (!card) {
+      say('This browser has no WebGPU, and the cat refuses to be drawn without it. Try a current Chrome, Edge, Safari or Firefox.');
+      return;
+    }
+    const { default: init } = await import('./game.js');
+    window.addEventListener('unhandledrejection', (e) => {
+      // The browser may refuse to catch the mouse. The next click asks again.
+      if (/pointer lock|exited the lock/i.test(String(e.reason))) return e.preventDefault();
+      // Bevy leaves its start function by throwing this on purpose.
+      if (!String(e.reason).includes('Using exceptions for control flow')) say('The cat fell off the shelf: ' + e.reason);
+    });
+    try {
+      await init();
+    } catch (e) {
+      if (!String(e).includes('Using exceptions for control flow')) throw e;
+    }
+    // The first picture takes a moment longer than the first line of code.
+    requestAnimationFrame(() => requestAnimationFrame(() => { note.hidden = true; document.getElementById('game').focus(); }));
+  };
+  start().catch((e) => { console.error(e); say('The cat fell off the shelf: ' + e); });
+</script>
+</body>
+</html>
