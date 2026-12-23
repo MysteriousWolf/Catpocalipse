@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { B, BONE_COUNT, eyeAxis, eyeCentre, EYE_R, bones, headMM } from './anatomy';
 import type { Coat } from './coats';
-import { furGlobals, furMaterial, furUniforms, strandTexture, type FurUniforms } from './fur';
+import { furGlobals, furMaterial, furUniforms, MUSCLE_GLSL, strandTexture, type FurUniforms } from './fur';
 import type { CatRig } from './rig';
 
 type Arrays = Record<string, Float32Array | Uint8Array | Int8Array | Uint16Array | Uint32Array>;
@@ -24,6 +24,8 @@ function skinned(a: Arrays, l: number): THREE.BufferGeometry {
   g.setAttribute('aFur', new THREE.BufferAttribute(a[k + 'fur'], 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(a[k + 'si'], 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(a[k + 'sw'], 4, true));
+  const mu = a[k + 'mu'], M = new Float32Array(mu.length); for (let i = 0; i < mu.length; i++) M[i] = i % 4 < 2 ? mu[i] : mu[i] / 255;
+  g.setAttribute('aMus', new THREE.BufferAttribute(M, 4));
   g.setIndex(new THREE.BufferAttribute(a[k + 'idx'], 1));
   return g;
 }
@@ -38,7 +40,7 @@ function rigidGeo(a: Arrays, n: string): THREE.BufferGeometry {
 
 /** Scatters guard-hair roots over the skin by area, and adds the vibrissae. */
 function strandGeo(a: Arrays, count: number): THREE.InstancedBufferGeometry {
-  const P = a['lod0.pos'], N = a['lod0.nrm'], F = a['lod0.flow'], A = a['lod0.fur'], SI = a['lod0.si'], SW = a['lod0.sw'], I = a['lod0.idx'];
+  const P = a['lod0.pos'], N = a['lod0.nrm'], F = a['lod0.flow'], A = a['lod0.fur'], SI = a['lod0.si'], SW = a['lod0.sw'], MU = a['lod0.mu'], I = a['lod0.idx'];
   let sd = 7; const r = () => { sd = (Math.imul(sd, 1664525) + 1013904223) | 0; return (sd >>> 0) / 4294967296; };
   const T = I.length / 3, cdf = new Float32Array(T); let sum = 0; const u = new THREE.Vector3(), v = new THREE.Vector3();
   for (let t = 0; t < T; t++) {
@@ -54,7 +56,7 @@ function strandGeo(a: Arrays, count: number): THREE.InstancedBufferGeometry {
     for (let c = 0; c < 2; c++) W.push([s * (30 - c), 2 - c * 7, 36, s, 0.05 - c * 0.2, -0.3, 0.02, 0.00016]);
   }
   const n = count + W.length;
-  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), flow = new Float32Array(n * 4), fur = new Float32Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), hair = new Float32Array(n * 4);
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), flow = new Float32Array(n * 4), fur = new Float32Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), hair = new Float32Array(n * 4), mus = new Float32Array(n * 4);
   for (let s = 0; s < count; s++) {
     const x = r() * sum; let lo = 0, hi = T - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < x) lo = m + 1; else hi = m; }
     let b1 = r(), b2 = r(); if (b1 + b2 > 1) { b1 = 1 - b1; b2 = 1 - b2; } const bc = [1 - b1 - b2, b1, b2], id = [I[lo * 3], I[lo * 3 + 1], I[lo * 3 + 2]];
@@ -62,7 +64,7 @@ function strandGeo(a: Arrays, count: number): THREE.InstancedBufferGeometry {
       if (c < 3) { pos[s * 3 + c] += P[id[k] * 3 + c] * bc[k]; nrm[s * 3 + c] += N[id[k] * 4 + c] / 127 * bc[k]; flow[s * 4 + c] += F[id[k] * 4 + c] / 127 * bc[k]; }
       fur[s * 4 + c] += A[id[k] * 4 + c] / 255 * bc[k];
     }
-    const m = bc.indexOf(Math.max(...bc)); for (let c = 0; c < 4; c++) { si[s * 4 + c] = SI[id[m] * 4 + c]; sw[s * 4 + c] = SW[id[m] * 4 + c]; }
+    const m = bc.indexOf(Math.max(...bc)); for (let c = 0; c < 4; c++) { si[s * 4 + c] = SI[id[m] * 4 + c]; sw[s * 4 + c] = SW[id[m] * 4 + c]; mus[s * 4 + c] = MU[id[m] * 4 + c] / (c < 2 ? 1 : 255); }
     hair.set([0.95 + r() * 0.32, 0.00011, 0, r()], s * 4);
   }
   W.forEach(([x, y, z, dx, dy, dz, len, w], j) => { const s = count + j, p = headMM(x, y, z), l = Math.hypot(dx, dy, dz); pos.set(p, s * 3); nrm.set([0, 1, 0], s * 3); flow.set([dx / l, dy / l, dz / l, 0], s * 4); fur.set([1, 0, 0, 2], s * 4); si[s * 4] = B.skull; sw[s * 4] = 255; hair.set([len, w, 1, r()], s * 4); });
@@ -70,7 +72,7 @@ function strandGeo(a: Arrays, count: number): THREE.InstancedBufferGeometry {
   for (let i = 0; i <= seg; i++) { const h = i / seg; if (i < seg) strip.push(h, -1, h, 1); else strip.push(1, 0); if (i < seg - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); else if (i < seg) idx.push(i * 2, i * 2 + 1, i * 2 + 2); }
   const ia = (arr: Float32Array | Uint8Array, s: number, norm = false) => new THREE.InstancedBufferAttribute(arr, s, norm);
   g.setAttribute('aStrip', new THREE.Float32BufferAttribute(strip, 2)); g.setIndex(idx); g.instanceCount = n;
-  g.setAttribute('position', ia(pos, 3)); g.setAttribute('normal', ia(nrm, 3)); g.setAttribute('aFlow', ia(flow, 4)); g.setAttribute('aFur', ia(fur, 4)); g.setAttribute('aHair', ia(hair, 4)); g.setAttribute('skinIndex', ia(si, 4)); g.setAttribute('skinWeight', ia(sw, 4, true));
+  g.setAttribute('position', ia(pos, 3)); g.setAttribute('normal', ia(nrm, 3)); g.setAttribute('aFlow', ia(flow, 4)); g.setAttribute('aFur', ia(fur, 4)); g.setAttribute('aHair', ia(hair, 4)); g.setAttribute('aMus', ia(mus, 4)); g.setAttribute('skinIndex', ia(si, 4)); g.setAttribute('skinWeight', ia(sw, 4, true));
   return g;
 }
 
@@ -82,6 +84,13 @@ export async function loadCat(base: string, q: FurQuality): Promise<CatAssets> {
   return { shell, plain, strands: strandGeo(a, q.strands), hard: rigidGeo(a, 'hard'), q, base };
 }
 export async function loadSkeleton(c: CatAssets) { return (c.skeleton ??= rigidGeo(await loadBin(c.base + 'skeleton.bin'), 'bones')); }
+
+/** Bare skin or see-through skin for the viewer, moved by the same muscles as the fur. */
+function bareSkin(p: THREE.MeshStandardMaterialParameters) {
+  const m = new THREE.MeshStandardMaterial(p);
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + MUSCLE_GLSL).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal)*muscleBulge();'); };
+  return m;
+}
 
 /** Drives a skinned mesh from CatRig's flat output, bypassing THREE.Bone objects. */
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.15, 0), 0.8);
@@ -166,7 +175,7 @@ export class CatModel {
     if (v === 'bones' || v === 'xray') { const g = await loadSkeleton(this.assets); if (!this.bonesMesh) { this.bonesMesh = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ color: 0xe9dfc8, roughness: 0.55 })); this.bonesMesh.bindMode = 'detached'; this.bonesMesh.bind(this.skeleton, new THREE.Matrix4()); this.bonesMesh.boundingSphere = SPHERE; this.bonesMesh.frustumCulled = false; this.bonesMesh.castShadow = true; this.group.add(this.bonesMesh); } }
     this.view = v; if (this.bonesMesh) this.bonesMesh.visible = v === 'bones' || v === 'xray';
     this.shadow.castShadow = v !== 'bones'; this.shadow.geometry = v === 'skin' || v === 'xray' ? this.assets.plain[0] : this.assets.plain[2];
-    this.shadow.material = v === 'skin' ? new THREE.MeshStandardMaterial({ color: 0xc79a86, roughness: 0.62 }) : v === 'xray' ? new THREE.MeshStandardMaterial({ color: 0x7fb0d8, transparent: true, opacity: 0.16, depthWrite: false }) : new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    this.shadow.material = v === 'skin' ? bareSkin({ color: 0xc79a86, roughness: 0.62 }) : v === 'xray' ? bareSkin({ color: 0x7fb0d8, transparent: true, opacity: 0.16, depthWrite: false }) : new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.lod = -1; this.setLod(0); for (const e of this.eyes) e.up.visible = e.lo.visible = v === 'fur' || v === 'skin';
   }
   /** Copies the rig pose to the GPU. */

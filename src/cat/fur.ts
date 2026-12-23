@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { BONE_COUNT, HEAD, HEAD_SCALE, rawEye } from './anatomy';
 import type { Coat } from './coats';
 
+/** Skin is pushed out or in by the two nearest muscles; CatRig appends their thickness change to the bone texture. */
+export const MUSCLE_GLSL = `
+attribute vec4 aMus;
+float muscleAt(float i){ int k=int(i+.5), n=${BONE_COUNT * 5}+k/4; int s=textureSize(boneTexture,0).x; return texelFetch(boneTexture, ivec2(n%s,n/s),0)[k%4]; }
+float muscleBulge(){ return aMus.z*muscleAt(aMus.x)+aMus.w*muscleAt(aMus.y)*.5; }`;
+
 /**
  * Fur = volumetric shells (undercoat and body coat, after Lengyel et al. 2001) plus
  * individually drawn guard-hair ribbons for the silhouette. Shading is a two-lobe
@@ -75,6 +81,7 @@ attribute vec4 aFlow; attribute vec4 aFur;
 uniform float uTime, uFurLen, uRaise, uGirth, uShells, uPx, uWet; uniform vec3 uWind;
 varying vec3 vRest; varying vec4 vFurData; varying vec3 vTan; varying vec2 vShell;
 vec3 furField(float i){ int n=${BONE_COUNT}*4+int(i+.5); int s=textureSize(boneTexture,0).x; return texelFetch(boneTexture, ivec2(n%s,n/s),0).xyz; }
+${MUSCLE_GLSL}
 `;
 const VERT_NORMAL = /* glsl */`
   vec3 objectNormal = normalize(normal);
@@ -88,7 +95,7 @@ const VERT_POS = /* glsl */`
   vRest = position;
   float trunk = smoothstep(.10,.15,position.y)*(1.-smoothstep(.12,.17,position.z))*smoothstep(-.19,-.15,position.z);
   float pouch = trunk*smoothstep(.2,.13,position.y);
-  transformed += normalize(normal)*(trunk*.6+pouch*.7+.08)*uGirth;
+  transformed += normalize(normal)*(trunk*.6+pouch*.7+.08)*uGirth + normalize(normal)*muscleBulge();
   transformed = (sm*vec4(transformed,1.)).xyz;
   vec3 N = objectNormal;
   float dorsal = smoothstep(.2,.225,position.y)*step(position.z,.17) + (1.-smoothstep(-.2,-.17,position.z));

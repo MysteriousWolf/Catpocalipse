@@ -1,8 +1,8 @@
 /** Bakes the cat's skin, skeleton and hard parts to public/cat.bin. Run: npm run bake */
 import { writeFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { B, HEAD, HEAD_SCALE, rawHead as h, SIDES, type V3 } from '../src/cat/anatomy';
-import { coat, jaw, skinPrims } from './body';
+import { B, BONE_COUNT, HEAD, HEAD_SCALE, rawHead as h, SIDES, type V3 } from '../src/cat/anatomy';
+import { coat, jaw, muscleSkin, skinPrims } from './body';
 import { cone, ell, evaluate, mesh, scalePrim, type Influence, type Mesh, type Prim } from './sdf';
 import { skeletonGroups } from './skeleton';
 
@@ -16,6 +16,7 @@ console.log(`skin: ${n} verts, ${body.idx.length / 3} tris (${Date.now() - t0} m
 const adds = prims.filter((p) => !p.sub);
 const skinIdx = new Uint8Array(n * 4), skinWt = new Uint8Array(n * 4);
 let flow = new Float32Array(n * 3), length = new Float32Array(n);
+const dense = new Float32Array(n * BONE_COUNT), mus = new Uint8Array(n * 4);
 const bare = new Float32Array(n), inner = new Float32Array(n), ao = new Float32Array(n);
 for (let i = 0; i < n; i++) {
   const x = body.pos[i * 3], y = body.pos[i * 3 + 1], z = body.pos[i * 3 + 2];
@@ -27,8 +28,9 @@ for (let i = 0; i < n; i++) {
   const sigma = fine ? 0.0022 : 0.0065;
   near.forEach((p, j) => { const w = Math.exp(-(ds[j] - min) / sigma); if (w > 0.01) for (const [b, v] of p.bone(x, y, z)) acc.set(b, (acc.get(b) ?? 0) + w * v); });
   const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, b) => a + b[1], 0);
+  for (const [b, w] of top) dense[i * BONE_COUNT + b] = w / sum;
+  const ms = muscleSkin(x, y, z); mus.set([ms[0], ms[1], Math.round(ms[2] * 255), Math.round(ms[3] * 255)], i * 4);
   const inf: Influence = top.map(([b, w]) => [b, w / sum]);
-  let left = 255; inf.forEach(([b, w], j) => { const q = j === inf.length - 1 ? left : Math.min(left, Math.round(w * 255)); left -= q; skinIdx[i * 4 + j] = b; skinWt[i * 4 + j] = q; });
   const c = coat(x, y, z, nx, ny, nz, inf);
   flow.set(c.flow, i * 3); length[i] = c.len; bare[i] = c.bare; inner[i] = c.inner;
   const loc = prims.filter((p) => Math.hypot(x - p.c[0], y - p.c[1], z - p.c[2]) - p.r < 0.05);
@@ -44,6 +46,23 @@ for (let it = 0; it < 14; it++) {
   flow = f2; length = l2;
 }
 for (let i = 0; i < n; i++) length[i] *= 1 - bare[i];
+// Relax skin weights too, so joints bend as folds of skin and not as creases. The face, ears and toes stay crisp.
+{
+  let W = dense, W2 = new Float32Array(W.length);
+  for (let it = 0; it < 16; it++) {
+    for (let i = 0; i < n; i++) {
+      const y = body.pos[i * 3 + 1], z = body.pos[i * 3 + 2], o = i * BONE_COUNT, a = adj[i];
+      if ((z > 0.205 && y > 0.2) || (y < 0.03 && it > 2) || !a.length) { for (let b = 0; b < BONE_COUNT; b++) W2[o + b] = W[o + b]; continue; }
+      const k = 0.62 / a.length; for (let b = 0; b < BONE_COUNT; b++) W2[o + b] = W[o + b] * 0.38;
+      for (const j of a) for (let b = 0, q = j * BONE_COUNT; b < BONE_COUNT; b++) W2[o + b] += W[q + b] * k;
+    }
+    [W, W2] = [W2, W];
+  }
+  for (let i = 0; i < n; i++) {
+    const top = Array.from(W.subarray(i * BONE_COUNT, (i + 1) * BONE_COUNT), (w, b) => [b, w] as [number, number]).filter((q) => q[1] > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, b) => a + b[1], 0);
+    let left = 255; top.forEach(([b, w], j) => { const q = j === top.length - 1 ? left : Math.min(left, Math.round((w / sum) * 255)); left -= q; skinIdx[i * 4 + j] = b; skinWt[i * 4 + j] = q; });
+  }
+}
 
 let header: Record<string, { type: string; off: number; len: number }> = {};
 let chunks: Buffer[] = []; let off = 0;
@@ -66,7 +85,7 @@ const src = Uint32Array.from(body.idx);
 [17000, 6500, 1900, 620].forEach((tris, lod) => {
   const [idx, err] = MeshoptSimplifier.simplify(src, warped, 3, tris * 3, 1, []);
   const [remap, count] = MeshoptSimplifier.compactMesh(idx);
-  const P = new Float32Array(count * 3), N = new Int8Array(count * 4), F = new Int8Array(count * 4), A = new Uint8Array(count * 4), SI = new Uint8Array(count * 4), SW = new Uint8Array(count * 4);
+  const P = new Float32Array(count * 3), N = new Int8Array(count * 4), F = new Int8Array(count * 4), A = new Uint8Array(count * 4), SI = new Uint8Array(count * 4), SW = new Uint8Array(count * 4), MU = new Uint8Array(count * 4);
   for (let i = 0; i < n; i++) {
     const r = remap[i]; if (r === 0xffffffff) continue;
     P.set(body.pos.slice(i * 3, i * 3 + 3), r * 3);
@@ -74,9 +93,9 @@ const src = Uint32Array.from(body.idx);
     const f = [flow[i * 3], flow[i * 3 + 1], flow[i * 3 + 2]], d = f[0] * N3[0] + f[1] * N3[1] + f[2] * N3[2];
     const t = f.map((v, k) => v - N3[k] * d), l = Math.hypot(...t) || 1; F.set(t.map((v) => s8(v / l)), r * 4);
     A.set([u8(length[i] / 0.03), u8(bare[i]), u8(inner[i]), u8(ao[i])], r * 4);
-    SI.set(skinIdx.subarray(i * 4, i * 4 + 4), r * 4); SW.set(skinWt.subarray(i * 4, i * 4 + 4), r * 4);
+    SI.set(skinIdx.subarray(i * 4, i * 4 + 4), r * 4); MU.set(mus.subarray(i * 4, i * 4 + 4), r * 4); SW.set(skinWt.subarray(i * 4, i * 4 + 4), r * 4);
   }
-  put(`lod${lod}.pos`, P); put(`lod${lod}.nrm`, N); put(`lod${lod}.flow`, F); put(`lod${lod}.fur`, A); put(`lod${lod}.si`, SI); put(`lod${lod}.sw`, SW); put(`lod${lod}.idx`, Uint16Array.from(idx));
+  put(`lod${lod}.pos`, P); put(`lod${lod}.nrm`, N); put(`lod${lod}.flow`, F); put(`lod${lod}.fur`, A); put(`lod${lod}.si`, SI); put(`lod${lod}.sw`, SW); put(`lod${lod}.mu`, MU); put(`lod${lod}.idx`, Uint16Array.from(idx));
   console.log(`lod${lod}: ${count} verts, ${idx.length / 3} tris, err ${err.toFixed(4)}`);
 });
 

@@ -37,7 +37,16 @@ const size = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = inn
 rig.pupil = num('pupil', 0.38);
 const step = (dt: number) => { s.x += s.vx * dt; if (s.mode === 'ground') s.z += s.vz * dt; if (s.act && !qs.has('actT')) { s.actT += dt / actDur; if (s.actT >= 1) s.act = ''; } furGlobals.uTime.value += dt; rig.update(s, dt); };
 const frame = () => { cat.sync(); const z = rig.pos.z; floor.position.z = z; sun.position.z = z + 1.1; sun.target.position.z = z; sun.target.updateMatrixWorld(); return z; };
-if (qs.has('shot')) {
+if (qs.has('strip')) { // consecutive frames of one motion, in a grid: ?shot=1&strip=8&cols=4&dt=0.06
+  const n = num('strip', 8), cols = num('cols', 4), rows = Math.ceil(n / cols), w = innerWidth / cols, h = innerHeight / rows; renderer.setScissorTest(true); cam.aspect = w / h; cam.updateProjectionMatrix();
+  for (let t = 0; t < num('t', 2); t += 1 / 90) step(1 / 90);
+  for (let i = 0; i < n; i++) {
+    const z = frame(); cam.position.set(shotCam[0], shotCam[1], shotCam[2] + z); cam.lookAt(tgt[0], tgt[1], tgt[2] + z);
+    const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h; renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, cam);
+    const k = Math.max(1, Math.round(num('dt', 0.06) * 90)); for (let q = 0; q < k; q++) step(1 / 90);
+  }
+  (window as never as { ready: boolean }).ready = true;
+} else if (qs.has('shot')) {
   for (let t = 0; t < num('t', 2); t += 1 / 90) step(1 / 90);
   const z = frame(); cam.position.set(shotCam[0], shotCam[1], shotCam[2] + z); cam.lookAt(tgt[0], tgt[1], tgt[2] + z); renderer.render(scene, cam); (window as never as { ready: boolean }).ready = true;
 } else {

@@ -1,0 +1,16 @@
+[package]
+name = "harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = ["default_app", "3d_bevy_render", "bevy_ui", "bevy_ui_render", "default_font", "jpeg"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = ["bevy_winit", "x11", "wayland", "multi_threaded"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["bevy_winit", "web", "webgpu"] }
+console_error_panic_hook = "0.1"
+web-sys = { version = "0.3", features = ["Window", "Location"] }

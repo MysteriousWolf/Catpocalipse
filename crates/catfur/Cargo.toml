@@ -1,0 +1,10 @@
+[package]
+name = "catfur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy.workspace = true
+harness.workspace = true
+catbody.workspace = true

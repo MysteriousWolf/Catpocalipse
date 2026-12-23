@@ -1,4 +1,5 @@
 import { B, bones, CAUDAL, eyeAxis, rawEye, HEAD, HEAD_SCALE, headMM, rawHead as h, JAW_REST_OPEN, SIDES, type V3 } from '../src/cat/anatomy';
+import { muscles, profile, type Muscle } from '../src/cat/muscles';
 import { cone, ell, scalePrim, type Influence, type Prim } from './sdf';
 
 const one = (n: string) => { const i: Influence = [[B[n], 1]]; return () => i; };
@@ -19,10 +20,22 @@ const vertebral = (_x: number, y: number, z: number): Influence => {
 
 /** Trunk cross-sections: z, centre height, half width, half height. Deeper than wide, as in life. */
 const SEC: [number, number, number, number][] = [
-  [-0.172, 0.197, 0.016, 0.02], [-0.155, 0.192, 0.033, 0.034], [-0.125, 0.185, 0.041, 0.045], [-0.085, 0.1795, 0.0425, 0.053],
-  [-0.045, 0.175, 0.046, 0.0575], [0.0, 0.172, 0.048, 0.0605], [0.04, 0.169, 0.047, 0.0615], [0.075, 0.167, 0.043, 0.0595],
-  [0.105, 0.168, 0.038, 0.053], [0.132, 0.173, 0.031, 0.043], [0.152, 0.18, 0.022, 0.03],
+  [-0.172, 0.2, 0.013, 0.02], [-0.155, 0.196, 0.026, 0.032], [-0.125, 0.188, 0.0335, 0.042], [-0.095, 0.183, 0.036, 0.0485],
+  [-0.06, 0.1785, 0.0415, 0.0535], [-0.02, 0.1735, 0.0455, 0.0575], [0.02, 0.169, 0.0465, 0.06], [0.055, 0.1665, 0.0435, 0.0615],
+  [0.085, 0.1675, 0.0375, 0.0585], [0.112, 0.1725, 0.0305, 0.05], [0.135, 0.18, 0.024, 0.039], [0.152, 0.187, 0.018, 0.029],
 ];
+/** A muscle belly: tapers to tendons, flattened against the body, and rides on the bones it crosses. */
+function belly(m: Muscle): Prim {
+  const [a, b] = [m.op, m.ip], D = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = D[0] ** 2 + D[1] ** 2 + D[2] ** 2, ten = Math.min(0.0035, m.r * 0.35);
+  const at = (x: number, y: number, z: number) => Math.max(0, Math.min(1, ((x - a[0]) * D[0] + (y - a[1]) * D[1] + (z - a[2]) * D[2]) / L2));
+  const st = (v: number) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+  return {
+    k: Math.min(0.014, 0.004 + m.r * 0.55), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: Math.sqrt(L2) / 2 + m.r,
+    d: (x, y, z) => { const t = at(x, y, z), r = ten + (m.r - ten) * profile(t, m.peak); return (Math.hypot((x - a[0] - D[0] * t) / m.f, y - a[1] - D[1] * t, z - a[2] - D[2] * t) - r) * m.f; },
+    bone: (x, y, z) => { const t = at(x, y, z), wo = 1 - st(t / 0.42), wi = st((t - 0.62) / 0.38); return ([[m.o, wo], [m.mid, 1 - wo - wi], [m.i, wi]] as Influence).filter((q) => q[1] > 0.001); },
+  };
+}
+
 function trunk(): Prim {
   return {
     k: 0.02, c: [0, 0.18, -0.01], r: 0.19, bone: vertebral,
@@ -65,26 +78,23 @@ export function skinPrims(): Prim[] {
   for (const [s, n] of SIDES) {
     const S = (x: number, y: number, z: number): V3 => [s * x, y, z];
     const bn = (b: string) => bones[B[b + n]];
-    // --- shoulder and forelimb ---
-    P.push(cone(S(0.02, 0.226, 0.094), bn('scapula').tail, 0.0125, 0.0165, 0.022, one('scapula' + n)));
-    P.push(cone(S(0.027, 0.208, 0.072), S(0.036, 0.18, 0.11), 0.013, 0.017, 0.022, one('scapula' + n)));
-    P.push(ell(S(0.041, 0.158, 0.082), [0.0125, 0.021, 0.029], 0.016, mix('humerus' + n, 'scapula' + n, 0.75), [0, 0.66, 0.6]));   // triceps
-    P.push(cone(bn('humerus').head, bn('humerus').tail, 0.0165, 0.0115, 0.013, one('humerus' + n)));
-    P.push(ell(S(0.041, 0.1245, 0.0585), [0.0075, 0.0085, 0.0075], 0.01, mix('radius' + n, 'humerus' + n, 0.7)));  // olecranon
-    P.push(cone(bn('radius').head, bn('radius').tail, 0.0118, 0.0074, 0.009, one('radius' + n)));
-    P.push(ell(S(0.0405, 0.1, 0.0705), [0.0108, 0.0115, 0.026], 0.01, one('radius' + n), [0, 1, -0.1]));  // antebrachial flexors
+    // --- shoulder and forelimb: bone cores; the muscles are added below ---
+    P.push(cone(S(0.0215, 0.235, 0.092), bn('scapula').tail, 0.0065, 0.0115, 0.014, one('scapula' + n)));
+    P.push(cone(S(0.0225, 0.234, 0.08), S(0.0225, 0.236, 0.102), 0.0055, 0.0055, 0.01, one('scapula' + n)));      // dorsal border of the blade
+    P.push(cone(bn('humerus').head, bn('humerus').tail, 0.0125, 0.0095, 0.011, one('humerus' + n)));
+    P.push(ell(S(0.041, 0.1255, 0.0575), [0.0068, 0.0078, 0.0068], 0.008, mix('radius' + n, 'humerus' + n, 0.75)));  // olecranon
+    P.push(cone(bn('radius').head, bn('radius').tail, 0.0088, 0.0066, 0.008, one('radius' + n)));
     P.push(cone(bn('carpus').head, bn('carpus').tail, 0.008, 0.0092, 0.007, one('carpus' + n)));
     P.push(ell(S(0.034, 0.0105, 0.1), [0.0128, 0.0095, 0.0145], 0.006, mix('manus' + n, 'carpus' + n, 0.6)));
     [[-10, 109], [-3.7, 115.5], [3.7, 115.5], [10, 109]].forEach(([dx, z]) =>
       P.push(ell(S(0.034 + dx / 1000, 0.0078, z / 1000), [0.0049, 0.0066, 0.0088], 0.0028, one('manus' + n), [s * dx * 0.012, -0.08, 1])));
     P.push(ell(S(0.0345, 0.0035, 0.0985), [0.0082, 0.0032, 0.0062], 0.003, one('manus' + n)));    // metacarpal pad
     // --- hip and hindlimb ---
-    P.push(ell(S(0.029, 0.193, -0.137), [0.022, 0.028, 0.032], 0.02, mix('sacrum', 'femur' + n, 0.65)));         // gluteals
-    P.push(cone(bn('femur').head, bn('femur').tail, 0.027, 0.0165, 0.018, one('femur' + n)));                    // quadriceps
-    P.push(cone(S(0.0265, 0.193, -0.157), S(0.0405, 0.112, -0.107), 0.02, 0.0125, 0.018, mix('femur' + n, 'tibia' + n, 0.72))); // hamstrings
-    P.push(cone(bn('tibia').head, bn('tibia').tail, 0.0158, 0.0072, 0.011, one('tibia' + n)));
-    P.push(ell(S(0.04, 0.1, -0.112), [0.0115, 0.0135, 0.027], 0.012, one('tibia' + n), [0, 0.58, 0.82]));         // gastrocnemius
-    P.push(cone(S(0.038, 0.082, -0.146), S(0.035, 0.064, -0.179), 0.0062, 0.0046, 0.008, mix('tibia' + n, 'tarsus' + n, 0.6))); // Achilles tendon
+    P.push(cone(bn('femur').head, bn('femur').tail, 0.0165, 0.0125, 0.014, one('femur' + n)));
+    P.push(ell(S(0.043, 0.1215, -0.0745), [0.0085, 0.0095, 0.0085], 0.01, mix('femur' + n, 'tibia' + n, 0.5)));     // patella
+    P.push(cone(bn('tibia').head, bn('tibia').tail, 0.0095, 0.0064, 0.009, one('tibia' + n)));
+    P.push(cone(S(0.031, 0.148, -0.052), S(0.0395, 0.133, -0.078), 0.0045, 0.006, 0.02, mix('femur' + n, 'L5', 0.45)));  // flank fold
+    P.push(cone(S(0.0125, 0.2205, -0.12), S(0.0135, 0.217, 0.045), 0.0112, 0.0098, 0.013, vertebral));           // longissimus dorsi
     P.push(ell(S(0.035, 0.0615, -0.1775), [0.0062, 0.0075, 0.0062], 0.006, one('tarsus' + n)));                  // calcaneus
     P.push(cone(bn('tarsus').head, bn('tarsus').tail, 0.0084, 0.0086, 0.007, one('tarsus' + n)));
     P.push(ell(S(0.034, 0.0098, -0.139), [0.0118, 0.0088, 0.0145], 0.006, mix('pes' + n, 'tarsus' + n, 0.6)));
@@ -92,6 +102,9 @@ export function skinPrims(): Prim[] {
       P.push(ell(S(0.034 + dx / 1000, 0.0074, z / 1000), [0.0045, 0.0062, 0.0086], 0.0028, one('pes' + n), [s * dx * 0.012, -0.08, 1])));
     P.push(ell(S(0.0345, 0.0033, -0.14), [0.0076, 0.003, 0.0058], 0.003, one('pes' + n)));
   }
+
+  for (const m of muscles) P.push(belly(m));
+  P.push(ell([0, 0.133, -0.08], [0.021, 0.0125, 0.04], 0.022, vertebral, [0, -0.1, 1]));   // primordial pouch
 
   // --- head (head-local millimetres) ---
   const start = P.length;
@@ -191,4 +204,16 @@ export function coat(x: number, y: number, z: number, nx: number, ny: number, nz
   const er = inf.find(([b, w]) => bones[b].name.startsWith('ear') && w > 0.05);
   if (er && nz * 0.92 + nx * s * 0.38 > 0.15) inner = 1;
   return { flow, len: L * (1 - bare), bare, inner };
+}
+
+/** The two muscles that move this point of skin most, with how strongly each does. */
+export function muscleSkin(x: number, y: number, z: number): [number, number, number, number] {
+  let a = 0, b = 0, wa = 0, wb = 0;
+  muscles.forEach((m, i) => {
+    const D = [m.ip[0] - m.op[0], m.ip[1] - m.op[1], m.ip[2] - m.op[2]], P = [x - m.op[0], y - m.op[1], z - m.op[2]], L2 = D[0] ** 2 + D[1] ** 2 + D[2] ** 2;
+    const t = Math.max(0, Math.min(1, (P[0] * D[0] + P[1] * D[1] + P[2] * D[2]) / L2)), p = profile(t, m.peak);
+    const out = (Math.hypot((P[0] - D[0] * t) / m.f, P[1] - D[1] * t, P[2] - D[2] * t) - m.r * p) * m.f, w = p * Math.exp(-((Math.max(0, out) / 0.0045) ** 2));
+    if (w > wa) { b = a; wb = wa; a = i; wa = w; } else if (w > wb) { b = i; wb = w; }
+  });
+  return [a, b, wa, wb];
 }
