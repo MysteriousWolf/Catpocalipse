@@ -32,12 +32,27 @@ Animals post by leaving scent. Dogs have their lampposts and poles; cats rub, sc
 
 A small city made of districts that each have their own character and clans. Sized for a cat on foot: big enough to feel like a city, small enough to cross without boredom.
 
+Every region has its own mood, look and way of life. The weather is global: it is never set per region.
+
+- **Starter region:** really cozy.
+- **Seaside:** a summery, seaside mood.
+- **Mountain:** a mountain mood.
+- **Dark region:** a darker, more dangerous mood.
+- **Country:** farm cats who live very differently. Stronger than city cats, but with less technology.
+
+## Looking after yourself
+
+- There is a small chance of catching ticks and other parasites.
+- Tall grass, fields and pushing straight through bushes are risky. The paths cats have worn through the bushes are safe.
+- Living well, eating well and rising in the "food chain" keep the risk down.
+
 ## Music
 
 Composed live by rules and played by a high-quality synthesiser: rock, synthwave and pop, built on published research about how such music works.
 
 ## Open
 
-- How large the city is, and which districts it has.
+- How large the city is, and which regions it has beyond the five above.
+- What parasites do to a cat, and how they are cured.
 - When and how the one tragedy happens.
 - What a good and a bad ending look like.
