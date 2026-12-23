@@ -64,7 +64,7 @@ The story follows two cats: Jinx, a chaotic male, and Thorn, a proud and tough f
 - From then on you can switch between them more or less freely.
 - In some missions you play one and the computer plays the other.
 - Each has distinct abilities, so one or the other suits a mission better.
-- Each has one signature ability, in the style of GTA V: slightly supernatural, limited, and it recharges. Slow time and shrugging off damage are examples, not final.
+- Each has one signature ability, in the style of GTA V: slightly supernatural, limited, and it recharges. Working plan: Jinx slows time, and Thorn cannot be knocked down for a few seconds.
 
 ## The villains
 
@@ -108,8 +108,14 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- The duo's looks, and which signature ability each has.
-- What happens to the enemy boss in the opening.
-- Whether people are ever seen.
-- When and how the one tragedy happens.
-- What a good and a bad ending look like.
+- The duo's looks.
+
+## Working defaults
+
+Suggested to the owner, who has not objected. Each can still change.
+
+- People are never seen, only mentioned as strange creatures.
+- The boss of the opening is driven out, not killed.
+- The one tragedy belongs to the later kitten story, not the main ending.
+- The clans save the neighbourhood by making it impossible to work in.
+- The endings are the three sketched in [STORY.md](STORY.md).
