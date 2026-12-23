@@ -57,17 +57,20 @@ Most missions can be played in more than one way: quietly or loudly, cleanly or 
 
 The story follows two cats, one male and one female.
 
-- You start with one. The second joins through an introductory mission, once the two have got along.
-- How they meet: a turf war in one of the first missions. The second cat fights for the enemy, a bad group whose ideas they only half believe in. When that group's boss is gone, nothing binds them any more, and they come round to your side.
-- Their arc: enemies, then friends, then lovers. The second cat is prickly and proud on the outside and slowly warms up, tsundere style.
+- You start as the male cat. The female cat joins through an introductory mission, once the two have got along.
+- How they meet: a turf war in one of the first missions. She fights for the enemy, a bad group whose ideas she only half believes in. When that group's boss is gone, nothing binds her any more, and she comes round to your side.
+- Their arc: enemies, then friends, then lovers. She is prickly and proud on the outside and slowly warms up, tsundere style.
 - From then on you can switch between them more or less freely.
 - In some missions you play one and the computer plays the other.
 - Each has distinct abilities, so one or the other suits a mission better.
 - Each has one signature ability, in the style of GTA V: slightly supernatural, limited, and it recharges. Slow time and shrugging off damage are examples, not final.
 
-## The villain
+## The villains
 
-The boss in the opening is not the main villain. Someone who looked unimportant there, such as one of the henchmen, could turn out to be the mastermind behind everything.
+- Several villains, each worse than the last, all tied together by one main villain.
+- The main villain is relatable: they could be the hero of another story. But they have one crucial flaw, such as truly believing they are saving the neighbourhood while destroying it.
+- They are not the boss from the opening. They may be someone who looked unimportant there, such as a henchman.
+- Fair clues point to them early on.
 
 ## How animals talk
 
@@ -93,8 +96,8 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- What the mastermind wants, and what they do to deserve being the villain.
-- The duo's names, looks and abilities, and which of the two you start with.
+- The main villain's plan, and who the villains before them are.
+- The duo's names and looks, and which signature ability each has.
 - What happens to the enemy boss in the opening.
 - Whether people are ever seen.
 - What cats use as money.
