@@ -58,6 +58,8 @@ Most missions can be played in more than one way: quietly or loudly, cleanly or 
 The story follows two cats, one male and one female.
 
 - You start with one. The second joins through an introductory mission, once the two have got along.
+- How they meet: a turf war in one of the first missions. The second cat fights for the enemy, a bad group whose ideas they only half believe in. When that group's boss is gone, nothing binds them any more, and they come round to your side.
+- Their arc: enemies, then friends, then lovers. The second cat is prickly and proud on the outside and slowly warms up, tsundere style.
 - From then on you can switch between them more or less freely.
 - In some missions you play one and the computer plays the other.
 - Each has distinct abilities, so one or the other suits a mission better.
@@ -87,7 +89,8 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 
 - How large the city is, and which regions it has beyond the five above.
 - The main story's big problem.
-- Who the duo are, and what each is good at.
+- The duo's names, looks and abilities, and which of the two you start with.
+- What happens to the enemy boss in the opening.
 - Whether people are ever seen.
 - What cats use as money.
 - When and how the one tragedy happens.
