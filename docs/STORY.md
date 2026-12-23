@@ -49,13 +49,14 @@ Socket and Sable now share food. She denies it.
 10. **Thresher.** A fight you can win, or skip by proving him wrong in front of his clan.
 11. **The hill.** Her Fluffiness has closed the border. Get in through the front door in a silly outfit, or over the roofs.
 12. **The courier.** **Twist 2:** the forged scents were carried by Sable, back in Brick's gang. She never knew. Socket finds out first. How he handles it decides how much she trusts him.
-13. **Muffin.** If he is decent about it, she tells him her real name, the only thing she remembers from before the gang. First slow blink.
+13. **Sorry.** Win her back, or fail to. If he is decent about it: the first slow blink. She starts to say something about her name, then changes the subject.
 
 ## Act 4: The wrong villain
 
 14. **Marmalade confesses.** All clues lead to the wise old friend, and he admits everything. The clans want him gone.
 15. **A bad liar.** **Twist 3:** he is covering for someone he raised, a kitten who came to him out of the rubble of another neighbourhood.
 16. **Who?** Every witness mentions "that other one". Nobody recalls the name. Replay what you saw in the first missions, by scent. It was Gary all along.
+    That night, before they go after him, she tells Socket her true name. It is the only thing she has from before the gang, and she tells him only once she fully trusts him. (Settled: the owner loves this moment.)
 17. **Gary.** He does not fight. He shows them the cliff edge, the marks on the walls, the first empty street. **Twist 4:** he is right. It is all coming down.
 
 ## Act 5: Catpocalipse
@@ -79,4 +80,4 @@ The kittens, their life stages and their own missions, the wildest gear, and unf
 
 - **The one tragedy.** It could be a kitten lost in act 5, or in the later kitten story. If in act 5, the kittens must be born before it.
 - **How the neighbourhood is saved**, if people are never seen.
-- The duo's names.
+- The duo's names, and her secret true name.
