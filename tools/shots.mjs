@@ -1,0 +1,8 @@
+// Visual check: node tools/shots.mjs out.png "query1" "query2" ...  (dev server must be on :5173)
+import { createRequire } from 'node:module';
+const require = createRequire('/opt/node22/lib/node_modules/'); let pw; try { pw = require('playwright'); } catch { pw = (await import('node:child_process')).execSync('npm root -g').toString().trim(); pw = createRequire(pw + '/')('playwright'); }
+const [out, ...qs] = process.argv.slice(2); const W = +(process.env.W ?? 760), H = +(process.env.H ?? 520), cols = Math.min(qs.length, +(process.env.COLS ?? 2));
+const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const imgs = await Promise.all(qs.map(async (q) => { const p = await b.newPage({ viewport: { width: W, height: H } }); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader/i.test(m.text())) console.log(q, m.text().slice(0, 1800)); }); let fail; const died = new Promise((r) => (fail = r)); p.on('pageerror', (e) => { console.log(q, e.stack); fail(); }); await p.goto(`http://localhost:5173/viewer.html?shot=1&${q}`); await Promise.race([died, p.waitForFunction('window.ready', null, { timeout: 55000 }).catch(() => console.log('timeout', q))]); const s = await p.screenshot(); await p.close(); return s.toString('base64'); }));
+const p = await b.newPage({ viewport: { width: W * cols, height: H * Math.ceil(qs.length / cols) } });
+await p.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${cols},${W}px)">${imgs.map((i) => `<img src="data:image/png;base64,${i}" style="display:block">`).join('')}`); await p.screenshot({ path: out }); await b.close();
