@@ -23,7 +23,9 @@ Someone is turning the clans against each other. Jinx, a charming stray, and Tho
 
 ## The Gary joke
 
-His name is the most forgettable thing about him, and the whole game quietly plays with it. Cats call him Greg, Gerry, Barry or "what's-his-face". Subtitles sometimes just say "Someone". Other cats smirk, and nobody explains why. It is a joke for four acts and a clue the whole time.
+His name is the most forgettable thing about him, and the whole game plays with it. Cats call him Perry, Barry, Jerry, Greg or "what's-his-face". Now and then it is something completely different, such as Kevin, Linda or "the lamp guy". He is always slightly annoyed about it: a sigh, a flat ear, a quiet "It's Gary." Nobody ever hears the correction. It is a joke for four acts and a clue the whole time.
+
+Payoff (idea): in the final act, Thorn is the first to get his name right. In the good ending, everyone does. In the bad ending, nobody ever does.
 
 ## The Biscuit clue
 
@@ -60,7 +62,7 @@ Jinx and Thorn now share food. She denies it.
 14. **Marmalade confesses.** All clues lead to the wise old friend, and he admits everything. The clans want him gone.
 15. **A bad liar.** **Twist 3:** he is covering for someone he took in years ago, a young father who came to him alone out of the rubble of another neighbourhood.
 16. **Who?** Every witness mentions "that other one". Nobody recalls the name. Replay what you saw in the first missions, by scent. It was Gary all along.
-    That night, before they go after him, she tells Jinx her true name. It is the only thing she has from before the gang, and she tells him only once she fully trusts him. (Settled: the owner loves this moment.)
+    That night, before they go after him, she tells Jinx her true name. It is the only thing she has from before the gang, and she tells him only once she fully trusts him. She is embarrassed, at least a little: she looks away, says it too fast and dares him to laugh. He does not. For once Jinx has no joke ready. He is moved. (Settled: the owner loves this moment.)
 17. **Gary.** He does not fight. He shows them the cliff edge, the marks on the walls, the first empty street. **Twist 4:** he is right. It is all coming down.
 
 ## Act 5: Catpocalipse
