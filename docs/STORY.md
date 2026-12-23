@@ -62,7 +62,7 @@ Jinx and Thorn now share food. She denies it.
 14. **Marmalade confesses.** All clues lead to the wise old friend, and he admits everything. The clans want him gone.
 15. **A bad liar.** **Twist 3:** he is covering for someone he took in years ago, a young father who came to him alone out of the rubble of another neighbourhood.
 16. **Who?** Every witness mentions "that other one". Nobody recalls the name. Replay what you saw in the first missions, by scent. It was Gary all along.
-    That night, before they go after him, she tells Jinx her true name. It is the only thing she has from before the gang, and she tells him only once she fully trusts him. She is embarrassed, at least a little: she looks away, says it too fast and dares him to laugh. He does not. For once Jinx has no joke ready. He is moved. (Settled: the owner loves this moment.)
+    That night, before they go after him, she tells Jinx her true name. It is the only thing she has from before the gang, and she tells him only once she fully trusts him. She is embarrassed, at least a little: she looks away, says it too fast and dares him to laugh. He tries really, really hard not to, and it shows only in small things: a twitching whisker, a held breath, a look at the floor. But he finds it cute, and he is moved that she trusts him with it. One small, warm joke is allowed. It must not break the mood: this is a loving scene. (Settled: the owner loves this moment.)
 17. **Gary.** He does not fight. He shows them the cliff edge, the marks on the walls, the first empty street. **Twist 4:** he is right. It is all coming down.
 
 ## Act 5: Catpocalipse
