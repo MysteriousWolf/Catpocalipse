@@ -108,8 +108,8 @@ const VERT_POS = /* glsl */`
       off = furFlow*L*h + N*L*.25*h*(1.-h*.5) + (dyn*.18+vec3(0.,-.10,0.))*L*h*h;
       vTan = furFlow;
     } else {
-      L *= aHair.x;
-      vec3 dir = N*(lift+.05+aHair.w*.08)+furFlow*(1.05-lift)+cross(N,furFlow)*(aHair.w-.5)*.34;
+      L *= aHair.x*.93;
+      vec3 dir = N*(lift-.02+aHair.w*.07)+furFlow*(1.05-lift)+cross(N,furFlow)*(aHair.w-.5)*.22;
       off = dir*h + dyn*h*h*1.1; off += N*max(0.,.14*h-dot(off,N));
       off = normalize(off+1e-5)*L*h; vTan = normalize(dir+dyn*h*1.6);
     }
@@ -117,7 +117,7 @@ const VERT_POS = /* glsl */`
     vec4 wp0 = modelMatrix*vec4(transformed,1.);
     float dist = length(cameraPosition-wp0.xyz);
     vec3 side = normalize(cross((modelMatrix*vec4(vTan,0.)).xyz, cameraPosition-wp0.xyz));
-    float wdt = max(aHair.y*(1.-h*.8), uPx*dist*.55*(1.-h*.5));
+    float wdt = max(aHair.y*(1.-h*.8), uPx*dist*.45*(1.-h*.6));
     transformed += (transpose(mat3(modelMatrix))*side)*aStrip.y*wdt;
     vShell = vec2(h, aHair.w);
   #else
@@ -209,7 +209,7 @@ void RE_IndirectDiffuse_Fur(const in vec3 irr, const in vec3 gp, const in vec3 N
 `;
 
 const FRAG_MAIN = /* glsl */`
-  float h = vShell.x; float bare = vFurData.y, innerEar = vFurData.z, whiteMask; float alpha = 1.;
+  float h = vShell.x; float bare = vRest.y<.03 ? vFurData.y*(1.-smoothstep(.0035,.006,vRest.y)) : vFurData.y, innerEar = vFurData.z, whiteMask; float alpha = 1.;
   float scar = 0.;
   for (int i=0;i<${MAX_SCARS};i++) if (uScars[i].w>0.) { vec3 d=vRest-uScars[i].xyz; float a=abs(d.z*.8+d.y*.6), b=abs(d.y*.8-d.z*.6); float three=abs(fract(a/.0052)-.5); scar=max(scar, smoothstep(.34,.2,three)*smoothstep(.0085,.006,a)*smoothstep(uScars[i].w,uScars[i].w*.6,b)*step(abs(d.x),.03)); }
   #ifdef STRANDS
@@ -218,7 +218,7 @@ const FRAG_MAIN = /* glsl */`
     if (vFurData.w > 1.5) { col = vec3(.88,.86,.82); }
     else
     #endif
-    col = coatColor(vRest,.35+h*.65,rnd,whiteMask)*mix(.86,1.08,h);
+    col = mix(coatColor(vRest,.42+h*.26,rnd,whiteMask),coatColor(vRest,.55,.5,whiteMask),.45)*mix(.84,.98,h);
     if (scar>.3) discard;
     gOcc = mix(.6,1.,h);
   #else

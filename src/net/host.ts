@@ -17,7 +17,7 @@ export interface Profile { name: string; clan: string; color: number; look: numb
 /** Your own world, running in this tab: missions, clans and wars all work offline. */
 export class LocalHost implements Host {
   readonly kind = 'local'; readonly world: World; private acc = 0; private pid: number; paused = false;
-  constructor(p: Profile, save?: SaveData) { this.world = new World(save?.seed ?? 9); this.pid = this.world.addPlayer(p.name, p.clan, p.color, p.look, save).id; }
+  constructor(p: Profile, save?: SaveData) { this.world = new World(save?.seed ?? 9); this.pid = this.world.addPlayer(save?.name ?? p.name, save?.clan ?? p.clan, save?.color ?? p.color, save?.look ?? p.look, save).id; }
   get town() { return this.world.town; }
   update(dt: number, input: PlayerInput): Frame {
     const w = this.world; w.players.get(this.pid)!.input = input;

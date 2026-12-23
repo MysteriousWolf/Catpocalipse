@@ -125,7 +125,7 @@ function eyeMaterial(color: number, u: { uPupil: { value: number }; uGaze: { val
       ec*=mix(.2,1.,smoothstep(.72,.05,vEye.y))*mix(.62,1.,smoothstep(.95,.5,length(vEye.xy)));  // lid shadow
       diffuseColor.rgb=ec;`)
       .replace('#include <emissivemap_fragment>', `
-      float retro=pow(max(0.,V0.z),10.); totalEmissiveRadiance += vec3(.42,.95,.5)*pup*retro*uNight*.9;`); // tapetum lucidum
+      float retro=pow(max(0.,V0.z),26.)*smoothstep(1.1,.2,slit); totalEmissiveRadiance += vec3(.2,.42,.22)*pup*retro*uNight*.35;`); // tapetum lucidum
   };
   return m;
 }

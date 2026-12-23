@@ -72,9 +72,10 @@ export class Collision {
     return best;
   }
   /** Distance to the first obstruction along a ray, up to `max`. Used for sight lines and the camera. */
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, pad = 0): number {
+  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, pad = 0, skip?: (p: Prim) => boolean): number {
     let best = max;
     for (let t = 0; t < max; t += CELL * 0.9) for (const p of this.near(ox + dx * t, oz + dz * t, CELL * 0.5 + pad)) {
+      if (skip?.(p)) continue;
       let t0 = 0, t1 = best; const X = ox - p.x, Z = oz - p.z;
       const slab = (o: number, d: number, a: number, b: number) => { if (Math.abs(d) < 1e-9) { if (o < a || o > b) t1 = -1; return; } let u = (a - o) / d, v = (b - o) / d; if (u > v) [u, v] = [v, u]; if (u > t0) t0 = u; if (v < t1) t1 = v; };
       slab(oy, dy, p.y0 - pad, p.y1 + pad);
