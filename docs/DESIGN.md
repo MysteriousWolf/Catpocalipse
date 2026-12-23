@@ -55,7 +55,7 @@ Most missions can be played in more than one way: quietly or loudly, cleanly or 
 
 ## The duo
 
-The story follows two cats, one male and one female.
+The story follows two cats: Jinx, a chaotic male, and Thorn, a proud and tough female whose true name is Biscuit.
 
 - You start as the male cat. The female cat joins through an introductory mission, once the two have got along.
 - How they meet: a turf war in one of the first missions. She fights for the enemy, a bad group whose ideas she only half believes in. When that group's boss is gone, nothing binds her any more, and she comes round to your side.
@@ -108,7 +108,7 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- The duo's names and looks, and which signature ability each has.
+- The duo's looks, and which signature ability each has.
 - What happens to the enemy boss in the opening.
 - Whether people are ever seen.
 - When and how the one tragedy happens.

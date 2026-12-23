@@ -1,7 +1,7 @@
 # Main story, first draft
 
 Written from the owner's direction: a duo who go from enemies to friends to lovers, a chain of villains each worse than the last, a relatable mastermind with one crucial flaw, several twists, good and bad endings.
-**The villains' names are liked by the owner, Gary most of all. The duo: Jinx is likely for him (chaotic). She hides behind a tough name and has a cute true one; the owner likes Biscuit or Muffin. Thorn and Biscuit are used here until they confirm. Everything marked (idea) is a proposal.** Aim (idea): 4 to 6 polished hours.
+**The villains' names are liked by the owner, Gary most of all. The duo's names are settled: Jinx, and Thorn, whose true name is Biscuit. Everything marked (idea) is a proposal.** Aim (idea): 4 to 6 polished hours.
 
 ## In one paragraph
 
@@ -25,7 +25,7 @@ Someone is turning the clans against each other. Jinx, a charming stray, and Tho
 
 His name is the most forgettable thing about him, and the whole game quietly plays with it. Cats call him Greg, Gerry, Barry or "what's-his-face". Subtitles sometimes just say "Someone". Other cats smirk, and nobody explains why. It is a joke for four acts and a clue the whole time.
 
-## The Biscuit clue (idea)
+## The Biscuit clue
 
 Kneading with the paws is often called "making biscuits". Thorn does it when she feels safe, and stops the moment anyone looks. Nobody knows why it embarrasses her so much, until she says her true name.
 
@@ -84,4 +84,3 @@ The kittens, their life stages and their own missions, the wildest gear, and unf
 
 - **The one tragedy.** It could be a kitten lost in act 5, or in the later kitten story. If in act 5, the kittens must be born before it.
 - **How the neighbourhood is saved**, if people are never seen.
-- Her tough name, and the final choice between Biscuit and Muffin.
