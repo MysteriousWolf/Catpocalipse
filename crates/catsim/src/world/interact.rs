@@ -37,7 +37,8 @@ impl World {
             || self.offer_loot(p, i, button)
             || self.offer_food_spot(p, i, button)
             || self.offer_greeting(p, i, button)
-            || self.offer_post(p, i, button);
+            || self.offer_post(p, i, button)
+            || self.offer_grooming_to_friend(p, i, button);
         if !handled {
             self.stop_marking(p, i);
         }
@@ -176,6 +177,13 @@ impl World {
         if self.cats[o].trust_in(self.players[p].id) < 55.0 {
             return false;
         }
+        if self.cats[o].care.all_ticks() > 0 {
+            self.prompt(p, format!("Pick the ticks off {}", self.cats[o].name));
+            if button.tapped {
+                self.begin_grooming(i, o);
+            }
+            return true;
+        }
         self.prompt(p, format!("Head-bump {}", self.cats[o].name));
         if button.tapped {
             self.cats[i].begin(Act::Rub, 1.2);
@@ -183,6 +191,33 @@ impl World {
             self.sound(SoundKind::Purr, i, 1.0);
             self.leave_scent(i, Message::Friendship, None);
             self.gain_trust(p, o, 25.0);
+        }
+        true
+    }
+
+    /// Groom a cat of your clan that sits next to you. False when there is none.
+    fn offer_grooming_to_friend(&mut self, p: usize, i: usize, button: Button) -> bool {
+        let me = &self.cats[i];
+        let calm = me.look.is_none() && me.motion.speed < 0.5;
+        let near = self.cats.iter().enumerate().filter(|(k, o)| {
+            let level = o.motion.on_ground() && (o.motion.y - me.motion.y).abs() < 0.4;
+            *k != i && o.clan == me.clan && !o.is_down() && level && o.motion.speed < 0.5
+        });
+        let near = near
+            .map(|(k, o)| (k, o.distance(me)))
+            .filter(|n| calm && n.1 < 1.1);
+        let Some((o, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)) else {
+            return false;
+        };
+        let (name, ticks) = (&self.cats[o].name, self.cats[o].care.all_ticks());
+        let text = match ticks {
+            0 => format!("Groom {name}"),
+            1 => format!("Groom {name} (has a tick)"),
+            n => format!("Groom {name} (has {n} ticks)"),
+        };
+        self.prompt(p, text);
+        if button.tapped {
+            self.begin_grooming(i, o);
         }
         true
     }

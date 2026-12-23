@@ -8,6 +8,7 @@ impl World {
     pub(super) fn fight(&mut self, i: usize, steer: &mut Steer) {
         let Some(f) = self.current_foe(i) else {
             let next = self.nearest_foe(i, 14.0);
+            let next = next.filter(|&n| !self.cats[n].is_dog());
             let next = next.map(|n| self.cats[n].id);
             let cat = &mut self.cats[i];
             cat.mind.drives.foe = next;
@@ -103,7 +104,13 @@ impl World {
     /// Whether a fighter has had enough.
     pub(super) fn loses_nerve(&mut self, i: usize) -> bool {
         let cat = &self.cats[i];
-        let shaky = (1.0 - cat.traits.boldness) * 0.5;
+        // A friend at its side steadies it.
+        let friends = self
+            .cats
+            .iter()
+            .filter(|o| o.clan == cat.clan && !o.is_down() && cat.bond_with(o.id) > 0.3);
+        let backed_up = friends.into_iter().any(|o| o.distance(cat) < 6.0);
+        let shaky = (1.0 - cat.traits.boldness) * if backed_up { 0.25 } else { 0.5 };
         cat.morale < 0.12 || (cat.health < 26.0 && self.rng.chance(shaky))
     }
 

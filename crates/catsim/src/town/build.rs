@@ -372,6 +372,7 @@ pub(super) fn build(plan: &TownPlan, seed: u32) -> Town {
 
     let mut nav = Nav::new(grid, &b.collision);
     let cat_paths = super::cover::wear_paths(grid, &blocks, &mut nav);
+    let shelters = find_shelters(&b.collision, &nav);
     let cover = CoverMap::new(grid, &blocks, &b.items, &cat_paths, seed);
     Town {
         seed,
@@ -385,5 +386,26 @@ pub(super) fn build(plan: &TownPlan, seed: u32) -> Town {
         cat_paths,
         food: b.food,
         lots: b.lots,
+        shelters,
     }
+}
+
+/// Places where a cat fits under something: awnings, porches, balconies, benches.
+fn find_shelters(collision: &Collision, nav: &Nav) -> Vec<Point> {
+    let mut found = Vec::new();
+    for shape in &collision.shapes {
+        let (x, z) = (shape.x, shape.z);
+        let floor = collision.terrain.height(x, z);
+        let clearance = shape.bottom - floor;
+        let wide = shape.half_x > 0.3 && (shape.half_z > 0.3 || shape.kind == ShapeKind::Cylinder);
+        let fits = (0.32..4.5).contains(&clearance) && wide && nav.cost_at(x, z) == 1;
+        if fits
+            && collision
+                .overlap(x, z, (floor + 0.02, floor + 0.3), 0.12)
+                .is_none()
+        {
+            found.push(Point { x, z });
+        }
+    }
+    found
 }

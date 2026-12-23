@@ -1,5 +1,6 @@
 //! One animal: its body, its state and its character.
 
+use crate::ability::Ability;
 use crate::math::{Point, Rng, dist, lerp, wrap_angle};
 use crate::mind::{Mind, Response};
 use crate::movement::{Fitness, Mode, Motion};
@@ -13,6 +14,8 @@ pub enum Role {
     Leader,
     Member,
     Stray,
+    /// Lives with people and keeps their yard. No part of cat society.
+    Dog,
 }
 
 /// Something a cat does with its body that takes a moment.
@@ -26,6 +29,11 @@ pub enum Act {
     Meow,
     Eat,
     Groom,
+    /// Lick the neck of the one it is [`tending`](Cat::tending).
+    GroomOther,
+    /// Go after an itch with a hind leg.
+    Scratch,
+    Bark,
     Mark,
     /// Head-bump.
     Rub,
@@ -153,6 +161,54 @@ pub struct Personality {
     pub friendly: f64,
 }
 
+/// How much something feels its nature: 0 below `from`, rising to 1.
+fn beyond(value: f64, from: f64) -> f64 {
+    ((value - from) / (1.0 - from)).clamp(0.0, 1.0)
+}
+
+fn middling() -> f64 {
+    0.5
+}
+
+/// How well kept a coat is, and who lives in it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Care {
+    /// Ticks where its own tongue can reach.
+    pub ticks: u8,
+    /// Ticks on the head and neck, which only a friend can get at.
+    pub neck_ticks: u8,
+    /// 0 dull and matted, 1 glossy.
+    pub coat: f64,
+}
+
+impl Default for Care {
+    fn default() -> Self {
+        Self {
+            ticks: 0,
+            neck_ticks: 0,
+            coat: 0.9,
+        }
+    }
+}
+
+impl Care {
+    /// More than this many never bite at once.
+    pub const MOST_TICKS: u8 = 6;
+
+    pub fn all_ticks(&self) -> u8 {
+        self.ticks.saturating_add(self.neck_ticks)
+    }
+    /// The same, with numbers out of range pulled in.
+    pub(crate) fn sane(self) -> Self {
+        let ticks = self.ticks.min(Self::MOST_TICKS);
+        Self {
+            ticks,
+            neck_ticks: self.neck_ticks.min(Self::MOST_TICKS - ticks),
+            coat: self.coat.clamp(0.0, 1.0),
+        }
+    }
+}
+
 impl Default for Personality {
     fn default() -> Self {
         Self {
@@ -174,6 +230,12 @@ pub struct Traits {
     pub boldness: f64,
     #[serde(default)]
     pub personality: Personality,
+    /// 0 lazy, 1 never still.
+    #[serde(default = "middling")]
+    pub energy: f64,
+    /// 0 does not care, 1 cannot stand getting wet.
+    #[serde(default = "middling")]
+    pub hates_rain: f64,
     /// Personal likes and dislikes, on top of those of its species. Empty by default.
     #[serde(default)]
     pub responses: Vec<Response>,
@@ -245,6 +307,14 @@ pub struct Cat {
     pub wounds: [f64; 4],
     pub scars: Vec<Scar>,
     pub feelings: Feelings,
+    /// 0 dry, 1 soaked.
+    pub wet: f64,
+    pub care: Care,
+    /// Whom it is grooming.
+    pub tending: Option<u32>,
+    pub ability: Option<Ability>,
+    /// Seconds for which someone's slow time still holds it.
+    pub(crate) slowed: f64,
     pub posture: Posture,
     /// Cat it is looking at.
     pub look: Option<u32>,
@@ -274,6 +344,8 @@ pub struct Cat {
     pub home: usize,
     /// Trust in each player, 0..100, sorted by player.
     pub trust: Vec<(u32, f64)>,
+    /// Friendship with other cats, 0..1, sorted by cat.
+    pub bonds: Vec<(u32, f64)>,
     pub mind: Mind,
 }
 
@@ -288,7 +360,10 @@ impl Cat {
         self.motion.mode == Mode::Down
     }
     pub fn is_stray(&self) -> bool {
-        self.clan.is_none()
+        self.clan.is_none() && self.species == Species::Cat
+    }
+    pub fn is_dog(&self) -> bool {
+        self.species == Species::Dog
     }
     pub fn motion_point(&self) -> Point {
         Point {
@@ -296,13 +371,63 @@ impl Cat {
             z: self.motion.z,
         }
     }
-    /// Whether it would fight that one: any living cat of another clan, but never a stray.
+    /// Whether it would fight that one: any living cat of another clan, but never a stray. Between dog
+    /// and cat there is only trouble while the dog is after that very cat.
     pub fn is_hostile_to(&self, other: &Self) -> bool {
-        self.clan.is_some()
-            && other.clan.is_some()
-            && self.clan != other.clan
-            && other.health > 0.0
-            && !other.lost
+        let at_odds = match (self.species, other.species) {
+            (Species::Cat, Species::Cat) => {
+                self.clan.is_some() && other.clan.is_some() && self.clan != other.clan
+            }
+            (Species::Dog, Species::Cat) => self.is_after(other),
+            (Species::Cat, Species::Dog) => other.is_after(self),
+            (Species::Dog, Species::Dog) => false,
+        };
+        at_odds && other.health > 0.0 && !other.lost
+    }
+    pub(crate) fn is_after(&self, other: &Self) -> bool {
+        self.mind.drives.foe == Some(other.id)
+    }
+
+    /// 0..1: how much it takes to frighten this one. Follows from its own traits and size alone.
+    pub fn grit(&self) -> f64 {
+        let t = &self.traits;
+        let nature =
+            t.boldness * 0.5 + (1.0 - t.personality.skittish) * 0.3 + t.personality.dominant * 0.2;
+        (nature * (0.6 + 0.4 * self.scale)).clamp(0.0, 1.0)
+    }
+    /// 0..1: how much being wet bothers it right now. About half of all cats hardly mind.
+    pub fn misery(&self) -> f64 {
+        self.minds_rain() * self.wet
+    }
+    /// 0 for a cat that does not care about rain, 1 for one that cannot stand it.
+    pub fn minds_rain(&self) -> f64 {
+        beyond(self.traits.hates_rain, Self::MINDS_RAIN)
+    }
+    /// Cats that hate rain less than this shrug it off.
+    pub const MINDS_RAIN: f64 = 0.4;
+    /// Scales every blow: its strength, less what fear and wet fur take away.
+    pub fn might(&self) -> f64 {
+        self.traits.strength * (1.0 - 0.2 * self.misery()) * (1.0 - 0.25 * self.feelings.fear)
+    }
+    /// Friendship with another cat, 0..1.
+    pub fn bond_with(&self, cat: u32) -> f64 {
+        self.bonds
+            .binary_search_by_key(&cat, |b| b.0)
+            .map_or(0.0, |k| self.bonds[k].1)
+    }
+    /// Grows a friendship. Only the closest few are kept.
+    pub(crate) fn grow_bond(&mut self, cat: u32, by: f64) {
+        const MOST: usize = 16;
+        match self.bonds.binary_search_by_key(&cat, |b| b.0) {
+            Ok(k) => self.bonds[k].1 = (self.bonds[k].1 + by).clamp(0.0, 1.0),
+            Err(k) => self.bonds.insert(k, (cat, by.clamp(0.0, 1.0))),
+        }
+        if self.bonds.len() > MOST {
+            let others = (0..self.bonds.len()).filter(|&k| self.bonds[k].0 != cat);
+            if let Some(k) = others.min_by(|&a, &b| self.bonds[a].1.total_cmp(&self.bonds[b].1)) {
+                self.bonds.remove(k);
+            }
+        }
     }
     /// Distance on the ground plane.
     pub fn distance(&self, other: &Self) -> f64 {
@@ -335,13 +460,20 @@ impl Cat {
         });
     }
 
-    /// What wounds, weight and size leave of its speed and leap.
+    /// What wounds, weight, size, wet fur and ticks leave of its speed, leap and stamina.
     pub fn fitness(&self) -> Fitness {
         let lame = self.wounds.iter().copied().fold(0.0, f64::max);
         let light = 1.0 - self.girth * 12.0;
+        let misery = self.misery();
+        let slowed = if self.slowed > 0.0 { 0.45 } else { 1.0 };
         Fitness {
-            speed: (1.0 - lame * 0.45) * light * (0.94 + self.scale * 0.06),
-            jump: (1.0 - lame * 0.4) * light,
+            speed: (1.0 - lame * 0.45)
+                * light
+                * (0.94 + self.scale * 0.06)
+                * (1.0 - misery * 0.18)
+                * slowed,
+            jump: (1.0 - lame * 0.4) * light * (1.0 - misery * 0.12),
+            tiring: 1.0 + f64::from(self.care.all_ticks()) * 0.07,
         }
     }
 }

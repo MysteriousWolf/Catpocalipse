@@ -171,6 +171,8 @@ pub struct Town {
     pub food: Vec<FoodSpot>,
     /// Centres of the back gardens.
     pub lots: Vec<Point>,
+    /// Spots on open ground with a roof of some kind above.
+    pub shelters: Vec<Point>,
 }
 
 impl Town {

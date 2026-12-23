@@ -1,4 +1,4 @@
-//! What a kind of animal can do, as numbers. Only cats exist so far; another animal is another entry here.
+//! What a kind of animal can do, as numbers. Another animal is another entry here.
 
 use crate::mind::Urge;
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Species {
     #[default]
     Cat,
+    Dog,
 }
 
 /// Size and speed. Metres and metres per second.
@@ -32,9 +33,12 @@ pub struct Body {
 #[derive(Clone, Copy, Debug)]
 pub struct Combat {
     pub reach: f64,
+    /// Damage. 0 for a way of fighting it does not have.
     pub swipe: f64,
     pub bite: f64,
     pub pounce: f64,
+    /// Seconds between bites.
+    pub bite_pause: f64,
 }
 
 /// How far it notices others.
@@ -63,6 +67,7 @@ impl Species {
     pub fn data(self) -> &'static SpeciesData {
         match self {
             Self::Cat => &CAT,
+            Self::Dog => &DOG,
         }
     }
 }
@@ -87,6 +92,7 @@ static CAT: SpeciesData = SpeciesData {
         swipe: 8.0,
         bite: 13.0,
         pounce: 15.0,
+        bite_pause: 0.55,
     },
     senses: Senses {
         sight: 16.0,
@@ -96,4 +102,36 @@ static CAT: SpeciesData = SpeciesData {
         smell: 1.5,
     },
     urges: crate::mind::CAT_URGES,
+};
+
+/// A medium dog: a little faster than a cat on the flat, and helpless in front of a wall.
+static DOG: SpeciesData = SpeciesData {
+    body: Body {
+        stalk: 0.8,
+        walk: 1.9,
+        sprint: 8.6,
+        climb: 0.0,
+        leap: 0.75,
+        hop: 0.35,
+        radius: 0.16,
+        step: 0.22,
+        height: 0.5,
+        crouched_height: 0.35,
+        claws: 0.0,
+    },
+    combat: Combat {
+        reach: 0.7,
+        swipe: 0.0,
+        bite: 12.0,
+        pounce: 0.0,
+        bite_pause: 1.3,
+    },
+    senses: Senses {
+        sight: 14.0,
+        half_view: 2.0,
+        hearing: 2.6,
+        voice: 18.0,
+        smell: 3.0,
+    },
+    urges: crate::mind::DOG_URGES,
 };

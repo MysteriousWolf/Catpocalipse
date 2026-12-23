@@ -154,16 +154,19 @@ impl Push {
 }
 
 /// How wounds, size and the like scale what the body can do.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fitness {
     pub speed: f64,
     pub jump: f64,
+    /// How fast sprinting uses up stamina.
+    pub tiring: f64,
 }
 impl Default for Fitness {
     fn default() -> Self {
         Self {
             speed: 1.0,
             jump: 1.0,
+            tiring: 1.0,
         }
     }
 }

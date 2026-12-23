@@ -237,19 +237,22 @@ impl World {
     fn run_over(&mut self, i: usize, car: &Car) {
         self.cats[i].safe_from_cars_until = self.tick + 60;
         self.hurt(i, car.speed * 6.5, None);
+        let steady = self.uses(i, crate::ability::AbilityKind::Unshakable);
         let cat = &mut self.cats[i];
         let (fx, fz) = car.forward();
         let m = &mut cat.motion;
-        if cat.health > 0.0 {
+        if cat.health > 0.0 && !steady {
             m.mode = Mode::Air;
             m.air = 0.0;
             m.hold = 2.0;
             m.roll = 3.0;
         }
-        m.vx = fx * car.speed * 0.7;
-        m.vy = 2.6;
-        m.vz = fz * car.speed * 0.7;
-        m.y += 0.05;
+        if !steady {
+            m.vx = fx * car.speed * 0.7;
+            m.vy = 2.6;
+            m.vz = fz * car.speed * 0.7;
+            m.y += 0.05;
+        }
         self.events.push(GameEvent::Hit {
             id: cat.id,
             by: None,

@@ -1,4 +1,5 @@
 use super::{GameEvent, SoundKind, Tone, World, is_player_clan};
+use crate::ability::AbilityKind;
 use crate::cat::{Act, Food, Posture, Role, Scar};
 use crate::deeds::DeedKind;
 use crate::math::{Point, atan2, dist, dist2, heading, hypot, wrap_angle};
@@ -13,7 +14,13 @@ impl World {
         if cat.health <= 0.0 || cat.lost {
             return;
         }
+        let steady = self.uses(i, AbilityKind::Unshakable);
+        let damage = damage * if steady { 0.5 } else { 1.0 };
+        let cat = &mut self.cats[i];
         cat.health -= damage;
+        if steady {
+            cat.health = cat.health.max(1.0);
+        }
         cat.morale -= damage / 110.0;
         cat.posture = Posture::Stand;
         cat.idle = 0.0;
@@ -50,8 +57,15 @@ impl World {
             .blame(attacker, from, self.tick, damage / 50.0);
         if cat.is_stray() {
             self.spook(i, (from.x, from.z), 1.0);
+        } else if cat.is_dog() {
+            self.dog_was_hit(i, by);
+        } else if self.cats[by].is_dog() && self.cats[i].dread_of(&self.cats[by]) > -0.1 {
+            self.bolt_from(i, by);
         } else {
-            cat.mind.turn_on(attacker);
+            self.cats[i].mind.turn_on(attacker);
+        }
+        if self.cats[by].is_dog() {
+            self.made_its_point(by);
         }
         if let Some(p) = self.player_of(attacker) {
             let player = self.players[p].id;
@@ -73,11 +87,12 @@ impl World {
         }
         let damage = (speed - free) * per_speed;
         self.hurt(i, damage, None);
+        let steady = self.uses(i, AbilityKind::Unshakable);
         let cat = &mut self.cats[i];
         if self.rng.chance(0.4) {
             cat.wounds[self.rng.int(0, 3) as usize] = (damage / 40.0).clamp(0.15, 0.8);
         }
-        if on_its_back && cat.health > 0.0 {
+        if on_its_back && cat.health > 0.0 && !steady {
             cat.begin(Act::Hit, 0.6);
         }
     }
@@ -96,7 +111,7 @@ impl World {
         self.count_out(i);
         if let Some(p) = by.and_then(|b| self.player_of(self.cats[b].id)) {
             self.players[p].respect += if role == Role::Leader { 60 } else { 6 };
-            if clan.is_none() {
+            if role == Role::Stray {
                 self.log_deed(p, DeedKind::BeatStray, Point { x: at.x, z: at.z }, &name);
             }
         }
@@ -159,7 +174,8 @@ impl World {
         let Some(action) = &mut cat.action else {
             return;
         };
-        action.progress += TICK / action.duration;
+        let speed = if cat.slowed > 0.0 { 0.45 } else { 1.0 };
+        action.progress += TICK / action.duration * speed;
         let kind = action.kind;
         let is_blow = matches!(kind, Act::SwipeLeft | Act::SwipeRight | Act::Bite);
         if is_blow && !action.struck && action.progress > 0.32 {
@@ -173,6 +189,11 @@ impl World {
         }
         if self.cats[i].action.is_some_and(|a| a.progress >= 1.0) {
             self.cats[i].action = None;
+            match kind {
+                Act::Groom => self.washed(i),
+                Act::GroomOther => self.groomed(i),
+                _ => {}
+            }
         }
     }
 
@@ -186,7 +207,7 @@ impl World {
         if let Some(f) = self.nearest_foe(i, 2.7) {
             let to = self.cats[f].motion_point();
             let d = cat.distance_to(to.x, to.z);
-            let ready = m.speed > 1.2 || m.crouch > 0.5;
+            let ready = cat.kind().combat.pounce > 0.0 && (m.speed > 1.2 || m.crouch > 0.5);
             if d < 1.1 {
                 let m = &mut self.cats[i].motion;
                 let turn = wrap_angle(atan2(to.x - m.x, to.z - m.z) - m.yaw);
@@ -204,14 +225,20 @@ impl World {
             self.pounce(i, target, d);
             return;
         }
+        let combat = &self.cats[i].kind().combat;
         let cat = &mut self.cats[i];
+        if combat.swipe == 0.0 {
+            cat.begin(Act::Bite, 0.42);
+            cat.cooldown = combat.bite_pause;
+            return;
+        }
         cat.combo = if cat.cooldown > -0.5 {
             (cat.combo + 1) % 4
         } else {
             0
         };
         let (kind, duration, pause) = match cat.combo {
-            3 => (Act::Bite, 0.42, 0.55),
+            3 => (Act::Bite, 0.42, combat.bite_pause),
             1 => (Act::SwipeRight, 0.34, 0.3),
             _ => (Act::SwipeLeft, 0.34, 0.3),
         };
@@ -260,10 +287,17 @@ impl World {
         self.sound(SoundKind::Jump, i, 3.0);
     }
 
-    /// Whether this cat may hit that one. Only players can hit strays.
+    /// Whether this one may hit that one. Among cats, only players can hit strays.
     fn may_hit(&self, i: usize, o: usize) -> bool {
         let (a, b) = (&self.cats[i], &self.cats[o]);
-        i != o && a.clan != b.clan && b.health > 0.0 && (!b.is_stray() || a.role == Role::Player)
+        let allowed = match (a.is_dog(), b.is_dog()) {
+            (true, true) => false,
+            (false, false) => a.clan != b.clan && (!b.is_stray() || a.role == Role::Player),
+            // A dog bites the cat it is after, not whoever stands next to it.
+            (true, false) => a.is_after(b),
+            (false, true) => a.role == Role::Player || b.is_after(a) || a.is_after(b),
+        };
+        i != o && b.health > 0.0 && allowed
     }
 
     fn strike(&mut self, i: usize, damage: f64, reach: f64) {
@@ -306,11 +340,14 @@ impl World {
     }
 
     fn land_blow(&mut self, i: usize, o: usize, damage: f64) {
-        let (me, strength) = (self.cats[i].motion.clone(), self.cats[i].traits.strength);
+        let (me, strength) = (self.cats[i].motion.clone(), self.cats[i].might());
         let from_behind = crate::math::cos(wrap_angle(self.cats[o].motion.yaw - me.yaw)) > 0.6;
         let damage =
             damage * strength * if from_behind { 1.4 } else { 1.0 } * self.rng.range(0.8, 1.2);
         self.hurt(o, damage, Some(i));
+        if self.uses(o, AbilityKind::Unshakable) {
+            return;
+        }
         let hit = &mut self.cats[o];
         if hit.health <= 0.0 {
             return;
@@ -355,7 +392,7 @@ impl World {
             return;
         }
         let struck = self.cats.iter().position(|o| {
-            cat.is_hostile_to(o)
+            (cat.is_hostile_to(o) || (o.is_dog() && cat.role == Role::Player))
                 && !o.is_down()
                 && dist2(o.motion.x, o.motion.z, me.x, me.z) < 0.15
                 && (o.motion.y - me.y).abs() < 0.45
@@ -363,11 +400,12 @@ impl World {
         let Some(o) = struck else { return };
         let speed = hypot(me.vx, me.vz).max(1e-6);
         let (ux, uz) = (me.vx / speed, me.vz / speed);
-        let damage = cat.kind().combat.pounce * cat.traits.strength * self.rng.range(0.85, 1.2);
+        let damage = cat.kind().combat.pounce * cat.might() * self.rng.range(0.85, 1.2);
         self.cats[i].pouncing = false;
         self.hurt(o, damage, Some(i));
+        let steady = self.uses(o, AbilityKind::Unshakable);
         let foe = &mut self.cats[o];
-        if foe.health > 0.0 && foe.motion.mode != Mode::Climb {
+        if !steady && foe.health > 0.0 && foe.motion.mode != Mode::Climb {
             let m = &mut foe.motion;
             m.take_off();
             m.vx = ux * 2.4;
@@ -396,7 +434,9 @@ impl World {
             if o == i || self.cats[o].distance_to(at.x, at.z) > 3.0 {
                 continue;
             }
-            if self.cats[o].is_stray() {
+            if self.cats[o].is_dog() {
+                self.dog_was_hissed_at(o, i);
+            } else if self.cats[o].is_stray() {
                 self.spook(o, (at.x, at.z), 0.7);
             } else if self.cats[i].is_hostile_to(&self.cats[o]) {
                 let other = &mut self.cats[o];

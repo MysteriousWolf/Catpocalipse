@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Raised whenever old clients can no longer talk to new servers. 1 was the TypeScript game.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// One tick of input. `b` holds the buttons, see [`button`].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,6 +28,8 @@ pub mod button {
     pub const HISS: u32 = 32;
     pub const BLINK: u32 = 64;
     pub const MEOW: u32 = 128;
+    pub const GROOM: u32 = 256;
+    pub const ABILITY: u32 = 512;
 }
 
 impl InputMsg {
@@ -42,6 +44,8 @@ impl InputMsg {
             (input.hiss, button::HISS),
             (input.blink, button::BLINK),
             (input.meow, button::MEOW),
+            (input.groom, button::GROOM),
+            (input.ability, button::ABILITY),
         ];
         let b = buttons
             .into_iter()
@@ -91,6 +95,8 @@ impl InputMsg {
             hiss: down(button::HISS),
             blink: down(button::BLINK),
             meow: down(button::MEOW),
+            groom: down(button::GROOM),
+            ability: down(button::ABILITY),
         }
     }
 }

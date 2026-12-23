@@ -43,11 +43,18 @@ impl World {
             Behaviour::Follow => self.follow(i, leader, &mut steer),
             Behaviour::Curious => self.be_curious(i, &mut steer),
             Behaviour::Fight => self.fight(i, &mut steer),
+            Behaviour::Shelter => self.take_shelter(i, &mut steer),
+            Behaviour::Play => self.romp(i, &mut steer),
+            Behaviour::Tend => self.tend(i, &mut steer),
+            Behaviour::Chase => self.chase(i, &mut steer),
+            Behaviour::Warn => self.warn(i, &mut steer),
         }
 
         let cat = &mut self.cats[i];
         let moving = steer.x != 0.0 || steer.z != 0.0;
-        if cat.acting(Act::Groom) && (moving || cat.mind.behaviour == Behaviour::Fight) {
+        if (cat.acting(Act::Groom) || cat.acting(Act::Scratch))
+            && (moving || cat.mind.behaviour == Behaviour::Fight)
+        {
             cat.action = None;
         }
         if [Act::Blink, Act::Eat, Act::Rub, Act::Hiss]
@@ -86,6 +93,8 @@ impl World {
             .with(Signal::Whim, cat.mind.whim)
             .with(Signal::Night, if self.is_night() { 1.0 } else { 0.0 })
             .with(Signal::Rain, self.weather.rain)
+            .with(Signal::Energy, cat.traits.energy)
+            .with(Signal::Discomfort, cat.minds_rain() * self.weather.rain)
     }
 
     /// Members of a player's clan follow its leader.
@@ -121,6 +130,10 @@ impl World {
         cat.mind.rest -= TICK;
         cat.health = (cat.health + TICK).min(100.0);
         cat.action = None;
+        cat.tending = None;
+        if cat.is_dog() {
+            cat.mind.drives.foe = None;
+        }
         let drives = &mut cat.mind.drives;
         let goal = match cat.mind.behaviour {
             Behaviour::Errand => drives.errand.map(|t| t.goal),
@@ -149,7 +162,12 @@ impl World {
 
     /// Feelings calm down, wounds close, a slow blink is returned.
     fn settle(&mut self, i: usize) {
+        self.weather_and_wear(i);
+        self.may_scratch(i);
         let cat = &mut self.cats[i];
+        if cat.mind.patience < 0.0 {
+            cat.mind.patience = (cat.mind.patience + TICK).min(0.0);
+        }
         let feelings = &mut cat.feelings;
         feelings.fear = (feelings.fear - TICK * 0.22).max(0.0);
         feelings.joy = (feelings.joy - TICK * 0.12).max(0.0);
@@ -165,7 +183,7 @@ impl World {
         for wound in &mut cat.wounds {
             *wound = (*wound - TICK / 90.0).max(0.0);
         }
-        if cat.mind.behaviour != Behaviour::Fight {
+        if !matches!(cat.mind.behaviour, Behaviour::Fight | Behaviour::Chase) {
             cat.health = (cat.health + TICK * 1.2).min(100.0);
             cat.morale = (cat.morale + TICK * 0.05).min(1.0);
         }
@@ -176,12 +194,52 @@ impl World {
     /// Looks around and finds new reasons to act.
     fn think(&mut self, i: usize, leader: Option<usize>) {
         self.perceive(i);
+        if self.cats[i].is_dog() {
+            self.think_as_dog(i);
+            return;
+        }
+        self.mind_the_dog(i);
+        self.mind_the_rain(i, leader);
+        self.follow_its_nature(i);
         let drives = &self.cats[i].mind.drives;
         if self.cats[i].clan.is_some() && drives.alarm.is_none() && drives.foe.is_none() {
             self.look_for_trouble(i, leader);
         }
         if self.cats[i].mind.drives.foe.is_some() && self.loses_nerve(i) {
             self.rout(i, leader);
+        }
+    }
+
+    /// What this cat does with others and with its time when nothing presses.
+    fn follow_its_nature(&mut self, i: usize) {
+        let cat = &self.cats[i];
+        let resting = matches!(
+            cat.mind.behaviour,
+            Behaviour::Idle | Behaviour::Follow | Behaviour::Guard
+        );
+        let strolling = cat.mind.behaviour == Behaviour::Wander;
+        let engaged = cat.look.is_some() || cat.mind.drives.interest.is_some();
+        if engaged || !(resting || strolling) {
+            return;
+        }
+        if resting && cat.motion.speed < 0.1 {
+            self.thinks_of_a_friend(i);
+        }
+        let cat = &self.cats[i];
+        if !cat.is_stray() || cat.mind.drives.friend.is_some() {
+            return;
+        }
+        // Bold and outgoing strays come and look at a newcomer.
+        let nosy = cat.grit() * 0.5 + cat.traits.personality.outgoing * 0.5;
+        let percepts = cat.mind.percepts.iter();
+        let visitor = percepts
+            .filter(|p| p.distance < 9.0)
+            .find(|p| self.player_of(p.subject).is_some());
+        let visitor = visitor.map(|p| p.subject);
+        if let Some(visitor) = visitor.filter(|_| nosy > 0.55)
+            && self.rng.chance(0.12 * nosy)
+        {
+            self.cats[i].mind.take_interest(visitor, 9.0);
         }
     }
 
@@ -244,24 +302,40 @@ impl World {
             return;
         }
         self.cats[i].mind.whim = self.rng.unit();
-        self.cats[i].mind.rest = self.rng.range(5.0, 16.0);
+        self.cats[i].mind.rest = self.rng.range(5.0, 16.0) * self.laziness(i);
+        if !self.cats[i].is_dog() && self.feels_like_playing(i) {
+            return;
+        }
         self.choose_behaviour(i, None);
         if self.cats[i].mind.behaviour != Behaviour::Wander {
             self.settle_down(i);
         }
     }
 
-    /// Picks a way to rest that suits its whim.
+    /// Scales every rest: 1 for the average cat, 0.5 for a live wire, 1.5 for a sofa.
+    fn laziness(&self, i: usize) -> f64 {
+        1.5 - self.cats[i].traits.energy
+    }
+
+    /// Picks a way to rest that suits its whim and nature.
     fn settle_down(&mut self, i: usize) {
         let night = self.is_night();
         let cat = &mut self.cats[i];
-        cat.posture = match cat.mind.whim {
-            w if w < 0.62 => Posture::Sit,
-            w if w < 0.82 => Posture::Loaf,
-            w if w < 0.9 && !night => Posture::Sleep,
-            _ => Posture::Stand,
+        // Lazy animals lie down sooner and sleep more.
+        let sleepy = 0.5 - cat.traits.energy;
+        let whim = cat.mind.whim;
+        cat.posture = if whim < 0.62 - sleepy * 0.3 {
+            Posture::Sit
+        } else if whim < 0.82 - sleepy * 0.4 {
+            Posture::Loaf
+        } else if whim < 0.9 + sleepy * 0.2 && !night {
+            Posture::Sleep
+        } else {
+            Posture::Stand
         };
-        if cat.posture == Posture::Sit && self.rng.chance(0.6) {
+        let itchy = cat.care.ticks > 0;
+        let washes = !cat.is_dog() && cat.posture == Posture::Sit;
+        if washes && self.rng.chance(if itchy { 0.9 } else { 0.6 }) {
             self.groom(i, 5.0);
         }
     }
@@ -283,10 +357,20 @@ impl World {
         let trip = match self.cats[i].mind.drives.stroll {
             Some(trip) => trip,
             None => {
-                let home = &self.town.blocks[self.cats[i].home];
+                let block = &self.town.blocks[self.cats[i].home];
+                let (home, far) = match self.cats[i].mind.drives.post {
+                    Some(yard) => (yard, 4.0),
+                    None => (
+                        Point {
+                            x: block.x,
+                            z: block.z,
+                        },
+                        20.0,
+                    ),
+                };
                 let (x, z) = (
-                    home.x + self.rng.range(-20.0, 20.0),
-                    home.z + self.rng.range(-20.0, 20.0),
+                    home.x + self.rng.range(-far, far),
+                    home.z + self.rng.range(-far, far),
                 );
                 let (x, z) = self.town.grid.clamp(x, z, 1.0);
                 self.cats[i].posture = Posture::Stand;
@@ -298,13 +382,15 @@ impl World {
             }
         };
         let left = trip.left - TICK;
-        let gait = walk(0.36 + self.cats[i].traits.boldness * 0.2);
+        let t = &self.cats[i].traits;
+        let gait = walk(0.26 + t.boldness * 0.2 + t.energy * 0.2);
         let there = self.travel(i, steer, trip.goal, gait);
+        let rest = self.laziness(i);
         let mind = &mut self.cats[i].mind;
         if there || left < 0.0 {
             mind.drives.stroll = None;
             mind.whim = 1.0;
-            mind.rest = self.rng.range(2.0, 7.0);
+            mind.rest = self.rng.range(2.0, 7.0) * rest;
         } else {
             mind.drives.stroll = Some(super::Trip { left, ..trip });
         }
@@ -315,15 +401,10 @@ impl World {
             return;
         };
         let left = trip.left - TICK;
-        let there = self.travel(
-            i,
-            steer,
-            trip.goal,
-            Gait {
-                pace: 1.0,
-                run: true,
-            },
-        );
+        // A dog on its way home is in no hurry.
+        let run = !self.cats[i].is_dog();
+        let gait = Gait { pace: 1.0, run };
+        let there = self.travel(i, steer, trip.goal, gait);
         let mind = &mut self.cats[i].mind;
         if there || left < 0.0 {
             mind.drives.errand = None;
@@ -348,6 +429,13 @@ impl World {
                 run: true,
             },
         );
+        if there && self.is_treed(i) {
+            // Up here it is fine. Let the thing below tire itself out.
+            steer.sprint = false;
+            let left = left.max(1.0);
+            self.cats[i].mind.drives.alarm = Some(super::Trip { left, ..trip });
+            return;
+        }
         let cat = &mut self.cats[i];
         if there || left < 0.0 {
             cat.mind.drives.alarm = None;
@@ -401,7 +489,14 @@ impl World {
             self.cats[i].posture =
                 self.rng
                     .pick(&[Posture::Sit, Posture::Sit, Posture::Loaf, Posture::Stand]);
-            if self.rng.chance(0.3) {
+            if self.feels_like_playing(i) {
+                return;
+            }
+            if self.rng.chance(if self.cats[i].care.ticks > 0 {
+                0.7
+            } else {
+                0.3
+            }) {
                 self.groom(i, 4.0);
             }
         }
@@ -434,15 +529,24 @@ impl World {
         let cat = &mut self.cats[i];
         cat.look = Some(subject);
         let d = cat.distance_to(to.x, to.z);
+        // Trust brings it close. Without that, nerve decides: the bold come to look, the shy stay put.
+        let keeps_off = if trust > 55.0 {
+            0.75
+        } else {
+            4.6 - 4.5 * cat.grit()
+        };
         cat.posture = if d < 2.4 {
             Posture::Sit
         } else {
             Posture::Stand
         };
         let yaw = atan2(to.x - cat.motion.x, to.z - cat.motion.z);
-        if trust > 55.0 && d > 0.75 && to.speed < 1.0 {
+        if d > keeps_off && to.speed < 1.0 {
+            self.cats[i].posture = Posture::Stand;
             self.travel(i, steer, Point { x: to.x, z: to.z }, walk(0.3));
-            self.cats[i].feelings.joy = 1.0;
+            if trust > 55.0 {
+                self.cats[i].feelings.joy = 1.0;
+            }
         } else if wrap_angle(yaw - cat.motion.yaw).abs() > 0.7 {
             let (s, c) = heading(yaw);
             steer.x = s * 0.12;

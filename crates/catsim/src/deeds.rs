@@ -19,6 +19,8 @@ pub enum DeedKind {
     BeatStray,
     StoleFish,
     AteSomeonesDinner,
+    /// Groomed ticks out of someone's fur.
+    PickedTicks,
 }
 
 impl DeedKind {
@@ -26,7 +28,7 @@ impl DeedKind {
     pub fn weight(self) -> i32 {
         match self {
             Self::Befriended | Self::DefendedBlock => 2,
-            Self::FedStray => 1,
+            Self::FedStray | Self::PickedTicks => 1,
             Self::ClaimedBlock | Self::ConqueredBlock | Self::BeatLeader => 0,
             Self::StoleFish | Self::AteSomeonesDinner => -1,
             Self::BeatStray => -3,

@@ -18,6 +18,16 @@ pub enum Behaviour {
     Guard,
     /// Watch or approach someone.
     Curious,
+    /// Get out of the rain.
+    Shelter,
+    /// Tear about, or play tag with a friend.
+    Play,
+    /// Go and groom a friend.
+    Tend,
+    /// Dogs: run after a cat.
+    Chase,
+    /// Dogs: tell someone to get off the property.
+    Warn,
 }
 
 /// Needs, moods and surroundings that can weigh on a decision. Each is 0..1.
@@ -36,11 +46,15 @@ pub enum Signal {
     Whim,
     Night,
     Rain,
+    /// How lively it is by nature. Never changes.
+    Energy,
+    /// Rain, as far as this one minds it.
+    Discomfort,
 }
 
 /// The value of every [`Signal`] at one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Signals([f64; 10]);
+pub struct Signals([f64; 12]);
 
 impl Signals {
     pub fn get(&self, signal: Signal) -> f64 {
@@ -78,19 +92,45 @@ const fn plain(behaviour: Behaviour, base: f64) -> Urge {
 }
 
 /// Cats, as the game has always played them: alarm beats a fight, a fight beats an errand, and so on.
-/// With a random whim, a resting cat goes for a stroll 40 times in 100 by day and 62 by night.
+/// With a random whim, a resting cat of middling energy goes for a stroll 40 times in 100 by day and 62 by
+/// night. By day the laziest do 15 times and the liveliest 65.
 pub static CAT_URGES: &[Urge] = &[
     plain(Behaviour::Flee, 0.95),
     plain(Behaviour::Fight, 0.8),
     plain(Behaviour::Errand, 0.7),
     plain(Behaviour::Curious, 0.6),
+    plain(Behaviour::Tend, 0.56),
+    plain(Behaviour::Play, 0.55),
+    Urge {
+        behaviour: Behaviour::Shelter,
+        base: 0.2,
+        weights: &[(Signal::Discomfort, 0.48)],
+    },
     plain(Behaviour::Guard, 0.5),
     plain(Behaviour::Follow, 0.45),
     plain(Behaviour::Idle, 0.3),
     Urge {
         behaviour: Behaviour::Wander,
-        base: 0.38,
-        weights: &[(Signal::Whim, -0.2), (Signal::Night, 0.044)],
+        base: 0.33,
+        weights: &[
+            (Signal::Energy, 0.1),
+            (Signal::Whim, -0.2),
+            (Signal::Night, 0.044),
+        ],
+    },
+];
+
+/// Dogs: run when frightened, chase, warn, and otherwise laze about the yard.
+pub static DOG_URGES: &[Urge] = &[
+    plain(Behaviour::Flee, 0.95),
+    plain(Behaviour::Chase, 0.8),
+    plain(Behaviour::Errand, 0.7),
+    plain(Behaviour::Warn, 0.6),
+    plain(Behaviour::Idle, 0.3),
+    Urge {
+        behaviour: Behaviour::Wander,
+        base: 0.33,
+        weights: &[(Signal::Energy, 0.1), (Signal::Whim, -0.2)],
     },
 ];
 
@@ -100,9 +140,12 @@ impl Drives {
         match behaviour {
             Behaviour::Idle | Behaviour::Wander => true,
             Behaviour::Flee => self.alarm.is_some(),
-            Behaviour::Fight => self.foe.is_some(),
+            Behaviour::Fight | Behaviour::Chase => self.foe.is_some(),
             Behaviour::Errand => self.errand.is_some(),
-            Behaviour::Curious => self.interest.is_some(),
+            Behaviour::Curious | Behaviour::Warn => self.interest.is_some(),
+            Behaviour::Shelter => self.shelter.is_some(),
+            Behaviour::Play => self.play.is_some(),
+            Behaviour::Tend => self.friend.is_some(),
             Behaviour::Guard => self.post.is_some(),
             Behaviour::Follow => has_leader && self.post.is_none(),
         }
@@ -143,6 +186,7 @@ mod tests {
         let d = Drives::default();
         let at = |whim, night| {
             Signals::default()
+                .with(Signal::Energy, 0.5)
                 .with(Signal::Whim, whim)
                 .with(Signal::Night, night)
         };
@@ -168,7 +212,8 @@ mod tests {
     #[test]
     fn a_taste_is_only_data() {
         let d = Drives::default();
-        let wet = Signals::default().with(Signal::Rain, 1.0);
+        let dry = Signals::default().with(Signal::Energy, 0.5);
+        let wet = dry.with(Signal::Rain, 1.0);
         assert_eq!(choice(&d, &[], wet), Behaviour::Wander);
         let hates_rain = [Response {
             signal: Signal::Rain,
@@ -176,9 +221,6 @@ mod tests {
             weight: -0.2,
         }];
         assert_eq!(choice(&d, &hates_rain, wet), Behaviour::Idle);
-        assert_eq!(
-            choice(&d, &hates_rain, Signals::default()),
-            Behaviour::Wander
-        );
+        assert_eq!(choice(&d, &hates_rain, dry), Behaviour::Wander);
     }
 }

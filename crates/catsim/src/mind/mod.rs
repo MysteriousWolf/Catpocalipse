@@ -9,15 +9,17 @@
 //! Tastes are data: a species has a table of [`Urge`]s and each cat can add its own [`Response`]s.
 
 pub mod behaviours;
+pub mod dogs;
 mod fight;
 mod memory;
 pub mod senses;
+mod social;
 mod travel;
 mod urges;
 
 pub use memory::{Memory, Remembered};
 pub use senses::{Percept, Sense};
-pub use urges::{Behaviour, CAT_URGES, Response, Signal, Signals, Urge};
+pub use urges::{Behaviour, CAT_URGES, DOG_URGES, Response, Signal, Signals, Urge};
 
 use crate::math::Point;
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,15 @@ pub struct Interest {
     pub left: f64,
 }
 
+/// A bout of play. With a mate it is tag: whoever is "it" chases the other.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Play {
+    pub mate: Option<u32>,
+    pub it: bool,
+    pub goal: Point,
+    pub left: f64,
+}
+
 /// Reasons to act. A behaviour without its reason is not considered.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Drives {
@@ -48,6 +59,11 @@ pub struct Drives {
     /// Told to stay here.
     pub post: Option<Point>,
     pub stroll: Option<Trip>,
+    /// A dry place.
+    pub shelter: Option<Point>,
+    pub play: Option<Play>,
+    /// A friend whose fur needs seeing to.
+    pub friend: Option<Interest>,
 }
 
 /// A route being followed.
@@ -72,6 +88,8 @@ pub struct Mind {
     pub memory: Memory,
     /// 0..1, drawn anew when a rest is over. Low values make it get up and wander.
     pub whim: f64,
+    /// Dogs: seconds a chase is still worth it. Below zero: seconds until the next one is, counting up.
+    pub(crate) patience: f64,
     /// Seconds of rest left.
     pub(crate) rest: f64,
     /// Seconds until it looks around again.
@@ -91,6 +109,7 @@ impl Mind {
             percepts: Vec::new(),
             memory: Memory::default(),
             whim: 1.0,
+            patience: 0.0,
             rest,
             think_in,
             blink_back: 0.0,

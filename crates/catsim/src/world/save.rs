@@ -2,7 +2,8 @@
 
 use super::spawn::Newcomer;
 use super::{World, is_player_clan};
-use crate::cat::{Personality, Role, Scar, Traits};
+use crate::ability::AbilityKind;
+use crate::cat::{Care, Personality, Role, Scar, Traits};
 use crate::deeds::DeedLog;
 use crate::math::Point;
 use crate::missions::{MISSIONS, Stats};
@@ -27,6 +28,11 @@ pub struct SavedCat {
     pub age: f64,
     pub traits: Traits,
     pub scars: Vec<Scar>,
+    #[serde(default)]
+    pub care: Care,
+    /// Friendship with the player's cat.
+    #[serde(default)]
+    pub bond: f64,
 }
 
 /// One player's game. Version 1 was written by the TypeScript game and is still read.
@@ -54,6 +60,13 @@ pub struct Save {
     pub scars: Vec<Scar>,
     pub at: [f64; 3],
     pub hunger: f64,
+    /// The player's own cat. Saves from before cats had a character lack this: the looks then decide.
+    #[serde(default)]
+    pub traits: Option<Traits>,
+    #[serde(default)]
+    pub care: Care,
+    #[serde(default)]
+    pub ability: Option<AbilityKind>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -155,9 +168,13 @@ impl From<SaveV1> for Save {
                 strength: c.str,
                 boldness: c.bold,
                 personality: Personality::default(),
+                energy: 0.5,
+                hates_rain: 0.5,
                 responses: Vec::new(),
             },
             scars: c.scars,
+            care: Care::default(),
+            bond: 0.0,
         };
         Self {
             v: Self::VERSION,
@@ -179,6 +196,9 @@ impl From<SaveV1> for Save {
             scars: old.scars,
             at: old.at,
             hunger: old.hunger,
+            traits: None,
+            care: Care::default(),
+            ability: None,
         }
     }
 }
@@ -219,11 +239,16 @@ impl World {
                     age: c.age,
                     traits: c.traits.clone(),
                     scars: c.scars.clone(),
+                    care: c.care,
+                    bond: c.bond_with(p.cat),
                 })
                 .collect(),
             scars: cat.scars.clone(),
             at: [cat.motion.x, cat.motion.y, cat.motion.z],
             hunger: cat.hunger,
+            traits: Some(cat.traits.clone()),
+            care: cat.care,
+            ability: cat.ability.map(|a| a.kind),
         })
     }
 
@@ -274,10 +299,17 @@ impl World {
 
         self.cats[i].hunger = save.hunger.clamp(0.0, 1.0);
         self.cats[i].scars = save.scars.iter().copied().take(Scar::MOST).collect();
+        self.cats[i].care = save.care.sane();
+        if let Some(traits) = &save.traits {
+            self.cats[i].traits = traits.clone();
+        }
+        if let Some(kind) = save.ability {
+            self.set_ability(cat, kind);
+        }
         let [x, y, z] = save.at;
         let (x, z) = self.town.grid.clamp(x, z, 0.0);
         self.place(i, x, y, z);
-        let start = self.plan.start_block;
+        let (start, player_cat) = (self.plan.start_block, cat);
         for saved in save.cats.iter().take(MOST_CATS) {
             let m = self.spawn_cat(Newcomer {
                 clan: Some(clan),
@@ -292,6 +324,12 @@ impl World {
             cat.age = saved.age.clamp(0.0, 30.0);
             cat.traits = saved.traits.clone();
             cat.scars = saved.scars.iter().copied().take(Scar::MOST).collect();
+            cat.care = saved.care.sane();
+            if saved.bond > 0.0 {
+                let friend = cat.id;
+                cat.grow_bond(player_cat, saved.bond);
+                self.cats[i].grow_bond(friend, saved.bond);
+            }
             let near = Point {
                 x: x + self.rng.range(-1.5, 1.5),
                 z: z + self.rng.range(-1.5, 1.5),

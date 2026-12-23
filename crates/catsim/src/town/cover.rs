@@ -1,6 +1,6 @@
 //! What lies on the bare ground: lawn, tall grass, bushes, and the trails cats have worn through them.
 //!
-//! Only data and a query. No rule reads it yet.
+//! Data and a query. Ticks wait in the thick of it, see `world::care`.
 
 use super::{Block, BlockKind, Grid, Item, ItemType, Nav};
 use crate::math::{Point, Rng, cos, hypot, lerp, sin};

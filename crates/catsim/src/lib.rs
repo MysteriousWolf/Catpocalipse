@@ -4,6 +4,7 @@
 //! To keep that true: use [`math`] for trigonometry, never iterate a hash map, and draw every random
 //! number from the world's own [`math::Rng`].
 
+pub mod ability;
 pub mod cat;
 pub mod collision;
 pub mod deeds;

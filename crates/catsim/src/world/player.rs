@@ -1,8 +1,9 @@
 use super::spawn::Newcomer;
 use super::{Clan, GameEvent, Save, SoundKind, Tone, World};
+use crate::ability::{Ability, AbilityKind};
 use crate::cat::{Act, Posture, Role, Scar};
 use crate::deeds::{DeedKind, DeedLog};
-use crate::math::{Point, atan2, ease, heading, lerp, wrap_angle};
+use crate::math::{Point, atan2, ease, heading, hypot, lerp, wrap_angle};
 use crate::mind::{Behaviour, Interest};
 use crate::missions::{MISSIONS, Progress, Stats};
 use crate::movement::{Steer, TICK};
@@ -27,6 +28,10 @@ pub struct PlayerInput {
     pub hiss: bool,
     pub blink: bool,
     pub meow: bool,
+    /// Wash itself. Moving stops it.
+    pub groom: bool,
+    /// Use the signature ability.
+    pub ability: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -86,6 +91,7 @@ impl World {
         cat.traits.strength = 1.15;
         cat.scars.clear();
         cat.hunger = 0.55;
+        cat.ability = Some(Ability::new(AbilityKind::SlowTime));
         let cat = cat.id;
         let name = clan_name.to_owned();
         self.clans.push(Clan {
@@ -199,6 +205,18 @@ impl World {
         }
         self.step_action(i);
         let input = self.players[p].input;
+        if input.ability {
+            self.use_ability(i);
+        }
+        let wants_to_move = hypot(input.steer.x, input.steer.z) > 0.1 || input.steer.jump;
+        let cat = &mut self.cats[i];
+        let washing = [Act::Groom, Act::GroomOther, Act::Scratch]
+            .into_iter()
+            .any(|a| cat.acting(a));
+        if washing && (wants_to_move || input.attack || input.hiss) {
+            cat.action = None;
+            cat.tending = None;
+        }
         let cat = &self.cats[i];
         let rooted = [Act::Blink, Act::Hiss, Act::Eat, Act::Mark, Act::Rub]
             .into_iter()
@@ -226,6 +244,10 @@ impl World {
             self.sound(SoundKind::Meow, i, 1.0);
         }
         let cat = &mut self.cats[i];
+        let still = cat.motion.on_ground() && cat.motion.speed < 0.3 && !wants_to_move;
+        if input.groom && cat.action.is_none() && still {
+            cat.begin(Act::Groom, 4.0);
+        }
         if input.blink && cat.action.is_none() && cat.motion.on_ground() && cat.blink_cooldown < 0.0
         {
             cat.begin(Act::Blink, 1.3);
@@ -240,6 +262,10 @@ impl World {
         self.players[p].input = held;
 
         self.live(i);
+        self.weather_and_wear(i);
+        if self.cats[i].idle > 3.0 {
+            self.may_scratch(i);
+        }
         if self.cats[i].motion.y > 4.5 && self.cats[i].motion.on_ground() {
             self.players[p].stats.roof = 1;
         }
@@ -256,6 +282,12 @@ impl World {
             .cats
             .iter()
             .any(|o| o.id != me.id && o.clan == me.clan && o.distance(me) < 2.0);
+        // A dog with more nerve than this cat has it worried from afar.
+        let scared = self.cats.iter().filter(|o| o.is_dog() && !o.is_down());
+        let scared = scared
+            .filter(|o| o.distance(me) < 9.0 && o.posture != Posture::Sleep)
+            .map(|o| (me.dread_of(o) * 2.0).clamp(0.0, 0.9))
+            .fold(0.0, f64::max);
         let cat = &mut self.cats[i];
         let speed = cat.motion.speed;
         let calm = foe.is_none();
@@ -266,7 +298,7 @@ impl World {
             if calm { 0.0 } else { 0.7 },
             ease(3.0, TICK),
         );
-        feelings.fear = (feelings.fear - TICK * 0.5).max(0.0);
+        feelings.fear = (feelings.fear - TICK * 0.5).max(scared);
         let content = friend_near && calm && speed < 3.0;
         feelings.joy = lerp(
             feelings.joy,
@@ -379,7 +411,14 @@ impl World {
                 continue;
             }
             let stray = &mut self.cats[o];
-            if me.speed > 3.2 && d < 4.0 {
+            let shy = stray.traits.personality.skittish - 0.6;
+            if shy > 0.0 && !me.low && me.speed > 1.2 && d < 2.0 + 5.0 * shy {
+                // The shy ones slip away from anyone who just walks up. Creep, or sit and blink.
+                let trusts = stray.trust_in(self.players[p].id) > 40.0;
+                if !trusts && stray.mind.drives.alarm.is_none() {
+                    self.slip_away(o, me.at);
+                }
+            } else if me.speed > 3.2 && d < 4.0 {
                 let trust = stray.trust_in(self.players[p].id);
                 let fear = &mut stray.feelings.fear;
                 *fear = (*fear + TICK * 1.6 * (1.3 - stray.traits.boldness)).min(1.0);
@@ -402,10 +441,25 @@ impl World {
         }
     }
 
+    /// Moves off to a comfortable distance, without holding it against anyone.
+    fn slip_away(&mut self, o: usize, from: Point) {
+        let stray = &mut self.cats[o];
+        let here = stray.motion_point();
+        stray.feelings.fear = stray.feelings.fear.max(0.4);
+        let (dx, dz) = heading(atan2(here.x - from.x, here.z - from.z));
+        let goal = Point {
+            x: here.x + dx * 6.0,
+            z: here.z + dz * 6.0,
+        };
+        self.flee_to(o, goal, 1.6);
+    }
+
     pub(super) fn gain_trust(&mut self, p: usize, o: usize, amount: f64) {
         let player = self.players[p].id;
         let cat = &mut self.cats[o];
-        let trust = (cat.trust_in(player) + amount).clamp(0.0, 100.0);
+        // Friendly cats come round sooner.
+        let warmth = 0.75 + 0.5 * cat.traits.personality.friendly;
+        let trust = (cat.trust_in(player) + amount * warmth).clamp(0.0, 100.0);
         cat.set_trust(player, trust);
         if amount > 5.0 {
             cat.feelings.fear = 0.0;

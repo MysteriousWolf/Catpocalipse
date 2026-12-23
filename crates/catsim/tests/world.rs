@@ -1,70 +1,17 @@
+#[path = "common/game.rs"]
+mod game;
 #[path = "common/script.rs"]
 mod script;
 
 use catsim::World;
-use catsim::cat::{Cat, LifeStage, Role};
+use catsim::cat::{LifeStage, Role};
 use catsim::deeds::DeedKind;
 use catsim::math::{PI, atan2};
 use catsim::missions::MISSIONS;
-use catsim::movement::Mode;
 use catsim::scent::Message;
 use catsim::town::ItemType;
-use catsim::world::{GameEvent, Holder, Player, Save, SaveError};
-
-struct Game {
-    w: World,
-    player: u32,
-    cat: u32,
-}
-
-impl Game {
-    fn new() -> Self {
-        let mut w = World::new(9);
-        let player = w.add_player("Tester", "Testers", 0xffaa00, 3);
-        let cat = w.player(player).unwrap().cat;
-        Self { w, player, cat }
-    }
-    fn p(&mut self) -> &mut Player {
-        self.w.player_mut(self.player).unwrap()
-    }
-    fn me(&mut self) -> &mut Cat {
-        self.w.cat_mut(self.cat).unwrap()
-    }
-    fn keep_only(&mut self, others: &[u32]) {
-        let me = self.cat;
-        self.w.cats.retain(|c| c.id == me || others.contains(&c.id));
-    }
-    fn first(&self, role: Role) -> u32 {
-        self.w.cats.iter().find(|c| c.role == role).unwrap().id
-    }
-    /// Runs the world, calling `each` before every tick with its number.
-    fn run(&mut self, seconds: f64, mut each: impl FnMut(&mut Self, u32)) {
-        for k in 0..(seconds * 60.0).ceil() as u32 {
-            each(self, k);
-            self.w.step();
-        }
-    }
-    fn mark(&mut self, block: usize, post: usize, seconds: f64) {
-        let q = self.w.town.blocks[block].posts[post];
-        put(self.me(), q.x + 0.35, q.z);
-        self.run(seconds, |g, _| {
-            g.me().health = 100.0;
-            g.p().input.interact = true;
-        });
-        self.p().input.interact = false;
-        self.run(0.1, |_, _| {});
-    }
-    fn deeds(&mut self) -> Vec<DeedKind> {
-        self.p().deeds.deeds.iter().map(|d| d.kind).collect()
-    }
-}
-
-fn put(c: &mut Cat, x: f64, z: f64) {
-    let m = &mut c.motion;
-    (m.x, m.y, m.z) = (x, 0.0, z);
-    (m.vx, m.vy, m.vz, m.speed) = (0.0, 0.0, 0.0, 0.0);
-    m.mode = Mode::Ground;
-}
+use catsim::world::{GameEvent, Holder, Save, SaveError};
+use game::{Game, put};
 
 #[test]
 fn a_stray_can_be_befriended_by_slow_blinking() {

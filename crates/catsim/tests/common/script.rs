@@ -20,6 +20,8 @@ pub fn press(world: &mut World, player: u32, k: u32) {
     input.interact = k % 300 > 220;
     input.attack = k.is_multiple_of(45);
     input.blink = k % 400 == 10;
+    input.ability = k % 5000 == 40;
+    input.groom = k % 700 == 330;
 }
 
 /// A new world after `ticks` of that.

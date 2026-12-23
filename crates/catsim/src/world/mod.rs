@@ -1,5 +1,6 @@
 //! The running game: everybody in the town and the rules between them.
 
+mod care;
 mod clans;
 mod combat;
 mod interact;
@@ -33,6 +34,13 @@ pub enum SoundKind {
     Land,
     Hiss,
     Meow,
+    /// A dog. The value says how worked up it is, 0..1.
+    Bark,
+    /// A frightened dog.
+    Whine,
+    Scratch,
+    /// An ability kicks in.
+    Ability,
     Purr,
     Swipe,
     Grab,
@@ -122,6 +130,8 @@ pub struct World {
     pub loot: Vec<Loot>,
     pub traffic: Vec<Car>,
     pub players: Vec<Player>,
+    /// Other people may join, so nothing may bend time for everybody.
+    pub shared: bool,
     pub scents: Scents,
     /// Names of clan leaders beaten for good.
     pub beaten: Vec<String>,
@@ -166,6 +176,7 @@ impl World {
             loot: Vec::new(),
             traffic: Vec::new(),
             players: Vec::new(),
+            shared: false,
             scents: Scents::default(),
             beaten: Vec::new(),
             weather: Weather::default(),
@@ -238,7 +249,9 @@ impl World {
     }
     pub(crate) fn nearest_noticed_foe(&self, i: usize, r: f64) -> Option<usize> {
         let noticed = &self.cats[i].mind.percepts;
-        self.nearest_foe_among(i, r, |o| noticed.iter().any(|p| p.subject == o.id))
+        self.nearest_foe_among(i, r, |o| {
+            !o.is_dog() && noticed.iter().any(|p| p.subject == o.id)
+        })
     }
     fn nearest_foe_among(&self, i: usize, r: f64, known: impl Fn(&Cat) -> bool) -> Option<usize> {
         let me = &self.cats[i];
@@ -262,7 +275,10 @@ impl World {
 
     pub(crate) fn sound(&mut self, sound: SoundKind, i: usize, v: f64) {
         let cat = &mut self.cats[i];
-        if matches!(sound, SoundKind::Hiss | SoundKind::Meow) {
+        if matches!(
+            sound,
+            SoundKind::Hiss | SoundKind::Meow | SoundKind::Bark | SoundKind::Whine
+        ) {
             cat.voiced_at = Some(self.tick);
         }
         let at = [cat.motion.x, cat.motion.y, cat.motion.z];
@@ -364,18 +380,19 @@ impl World {
 
     /// Cats give each other room.
     fn keep_apart(&mut self) {
-        const ROOM: f64 = 0.26;
         for a in 0..self.cats.len() {
             for b in a + 1..self.cats.len() {
                 let (ma, mb) = (&self.cats[a].motion, &self.cats[b].motion);
+                let room =
+                    (self.cats[a].kind().body.radius + self.cats[b].kind().body.radius) * 1.37;
                 let (dx, dz) = (mb.x - ma.x, mb.z - ma.z);
                 let d2 = dx * dx + dz * dz;
-                let apart = !(1e-8..=ROOM * ROOM).contains(&d2) || (ma.y - mb.y).abs() > 0.25;
+                let apart = !(1e-8..=room * room).contains(&d2) || (ma.y - mb.y).abs() > 0.25;
                 if apart || !ma.on_ground() || !mb.on_ground() {
                     continue;
                 }
                 let d = d2.sqrt();
-                let share = (ROOM - d) / d * 0.25;
+                let share = (room - d) / d * 0.25;
                 for (k, sign) in [(a, -1.0), (b, 1.0)] {
                     let m = &mut self.cats[k].motion;
                     let (x, z) = (m.x + sign * dx * share, m.z + sign * dz * share);

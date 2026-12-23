@@ -72,7 +72,7 @@ impl Step<'_> {
     fn change_pace(&self, m: &mut Motion, running: bool) {
         let (push, body) = (&self.push, self.body);
         let recovery = if running {
-            -0.075
+            -0.075 * self.fitness.tiring
         } else if push.amount > 0.1 {
             0.09
         } else {

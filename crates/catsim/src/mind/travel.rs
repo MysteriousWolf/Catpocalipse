@@ -44,7 +44,12 @@ impl World {
             let blocked = self
                 .town
                 .collision
-                .overlap(px, pz, (m.y + 0.17, m.y + 0.3), 0.09)
+                .overlap(
+                    px,
+                    pz,
+                    (m.y + body.step + 0.01, m.y + body.height + 0.05),
+                    0.09,
+                )
                 .is_some();
             if blocked || route.stuck > 0.3 {
                 if find_ledge(&self.town.collision, m, ahead, body.leap, 2.0).is_some() {

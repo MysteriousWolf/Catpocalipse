@@ -1,9 +1,10 @@
 //! What one player may see of the world. Local and hosted play both draw exactly this.
 
-use crate::cat::{Action, Feelings, Food, Pose, Posture, Role, Scar};
+use crate::ability::{Ability, AbilityKind};
+use crate::cat::{Action, Care, Feelings, Food, Pose, Posture, Role, Scar, Traits};
 use crate::math::dist2;
 use crate::missions::Stats;
-use crate::movement::Mode;
+use crate::movement::{Fitness, Mode};
 use crate::species::Species;
 use crate::world::{Car, Clan, GameEvent, Loot, Order, Prey, War, World};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,15 @@ pub struct CatView {
     pub carry: Option<Food>,
     /// Its trust in the player looking.
     pub trust: f64,
+    /// Its friendship with the cat of the player looking, 0..1.
+    pub bond: f64,
+    /// 0 dry, 1 soaked.
+    pub wet: f64,
+    pub care: Care,
+    /// Whom it is grooming.
+    pub tending: Option<u32>,
+    /// The ability it is using right now.
+    pub power: Option<AbilityKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -70,6 +80,10 @@ pub struct MeView {
     pub fallen: Vec<String>,
     /// Most cats the clan can feed.
     pub cap: u32,
+    pub traits: Traits,
+    pub ability: Option<Ability>,
+    /// What a client needs to predict its own cat, besides the motion.
+    pub fitness: Fitness,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -84,6 +98,8 @@ pub struct Frame {
     pub me: MeView,
     pub time: f64,
     pub rain: f64,
+    /// World seconds per real second, see [`World::pace`].
+    pub pace: f64,
     pub events: Vec<GameEvent>,
 }
 
@@ -91,7 +107,8 @@ pub struct Frame {
 /// limits what is included to that distance. `None` if there is no such player.
 pub fn frame_for(world: &World, player: u32, blend: f64, radius: Option<f64>) -> Option<Frame> {
     let p = world.player(player)?;
-    let here = world.cat(p.cat)?.motion_point();
+    let me = world.cat(p.cat)?;
+    let here = me.motion_point();
     let near = |x: f64, z: f64| radius.is_none_or(|r| dist2(x, z, here.x, here.z) < r * r);
     let cats = world
         .cats
@@ -134,6 +151,11 @@ pub fn frame_for(world: &World, player: u32, blend: f64, radius: Option<f64>) ->
                 scars: c.scars.clone(),
                 carry: c.carry,
                 trust: c.trust_in(player),
+                bond: c.bond_with(me.id),
+                wet: c.wet,
+                care: c.care,
+                tending: c.tending,
+                power: c.ability.filter(|a| a.active).map(|a| a.kind),
             }
         });
     let turf = world.turf.iter().enumerate();
@@ -173,9 +195,13 @@ pub fn frame_for(world: &World, player: u32, blend: f64, radius: Option<f64>) ->
             prompt: p.prompt.clone(),
             fallen: p.fallen.clone(),
             cap: world.clan_cap(p),
+            traits: me.traits.clone(),
+            ability: me.ability,
+            fitness: me.fitness(),
         },
         time: world.time,
         rain: world.weather.rain,
+        pace: world.pace(),
         events: world
             .events
             .iter()

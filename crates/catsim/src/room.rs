@@ -41,8 +41,10 @@ pub struct Room {
 
 impl Room {
     pub fn new(seed: u32, max: usize) -> Self {
+        let mut world = World::new(seed);
+        world.shared = true;
         Self {
-            world: World::new(seed),
+            world,
             max,
             seats: Vec::new(),
             outbox: Vec::new(),
@@ -162,6 +164,8 @@ impl Room {
                     hiss: old.hiss || new.hiss,
                     blink: old.blink || new.blink,
                     meow: old.meow || new.meow,
+                    groom: old.groom || new.groom,
+                    ability: old.ability || new.ability,
                     ..new
                 };
             }
