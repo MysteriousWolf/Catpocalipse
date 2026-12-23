@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest';
+import { Room } from '../server/room';
+import type { ServerMsg } from '../src/net/protocol';
+import { newMove, stepMove } from '../src/sim/move';
+import { buildTown } from '../src/sim/town';
+
+const client = (r: Room) => { const log: ServerMsg[] = []; let closed = false; const p = { send: (s: string) => void log.push(JSON.parse(s)), close: () => void (closed = true) }; return { p, log, say: (m: unknown) => r.message(p, typeof m === 'string' ? m : JSON.stringify(m)), closed: () => closed, last: () => log.filter((m) => m.t === 'snap').at(-1) as Extract<ServerMsg, { t: 'snap' }> }; };
+const join = { t: 'join', v: 1, name: 'A', clan: 'B', color: 1, look: 3 };
+
+it('seats two players who can see each other, and frees the seat', () => { const r = new Room(9), a = client(r), b = client(r); a.say(join); b.say({ ...join, name: 'Zed' }); for (let k = 0; k < 8; k++) r.tick(); expect(a.last().f.cats.map((c) => c.name)).toContain('Zed'); r.leave(b.p); for (let k = 0; k < 8; k++) r.tick(); expect(a.last().f.cats.map((c) => c.name)).not.toContain('Zed'); });
+it('client prediction lands where the server does', () => { const r = new Room(9), a = client(r); a.say(join); const town = buildTown(9), m = { ...newMove(0, 0, 0), ...a.last().self }; r.world.cats = r.world.cats.filter((c) => c.role === 'player'); r.world.traffic = []; for (let k = 1; k <= 180; k++) { const i = { seq: k, mx: 0.6, mz: -0.8, b: k % 90 > 70 ? 5 : 1 }; a.say({ t: 'in', q: [i] }); r.tick(); stepMove(m, { mx: i.mx, mz: i.mz, sprint: true, crouch: false, jump: !!(i.b & 4) }, 1 / 60, town.col, { speed: 1 - 0.0015 * 12, jump: 1 - 0.0015 * 12 }, []); } const s = a.last(); expect(s.ack).toBe(180); expect(Math.hypot(s.self.x - m.x, s.self.z - m.z)).toBeLessThan(0.02); });
+it('ignores hostile or malformed input', () => { const r = new Room(9), a = client(r); a.say(join); a.say({ t: 'in', q: [{ seq: 1, mx: 1e9, mz: 'x', b: 1 }, null, { seq: 2, mx: 50, mz: 0, b: 1 }] }); a.say({ t: 'order', o: 'explode' }); for (let k = 0; k < 120; k++) r.tick(); expect(Math.hypot(a.last().self.vx, a.last().self.vz)).toBeLessThan(9); const b = client(r); b.say('{nope'); expect(b.closed()).toBe(true); const c = client(r); c.say({ ...join, v: 99 }); expect(c.log[0].t).toBe('no'); });
+it('flooding inputs does not speed a cat up', () => { const r = new Room(9), a = client(r); a.say(join); let q = 0; const x0 = a.last().self; for (let k = 0; k < 60; k++) { a.say({ t: 'in', q: Array.from({ length: 12 }, () => ({ seq: ++q, mx: 0, mz: -1, b: 1 })) }); r.tick(); } const s = a.last().self; expect(Math.hypot(s.x - x0.x, s.z - x0.z)).toBeLessThan(9); });
