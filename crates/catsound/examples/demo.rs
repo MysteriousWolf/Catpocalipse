@@ -4,7 +4,7 @@
 //!
 //! and prints what is heard when.
 
-use catsound::{Bank, Bed, Engine, Ground, Kind, Mood, Plan, Sounds, Species, Spot, Voice};
+use catsound::{Bank, Bed, Effect, Engine, Ground, Kind, Mood, Plan, Sounds, Species, Spot, Voice};
 use std::sync::Arc;
 
 const SR: f32 = 48_000.0;
@@ -195,5 +195,26 @@ fn main() {
     d.sounds.bed(Bed::Wind, 0.2);
     d.sounds.bed(Bed::Waves, 0.9);
     d.run(9.0);
+    d.save(&dir);
+
+    let mut d = Take::new("6_effects_synthesised", &bank, 7);
+    for e in Effect::ALL {
+        println!("  {:5.1} s  {e:?}, soft, normal, hard", d.now());
+        for much in [0.2, 0.6, 1.0] {
+            d.sounds.effect(e, much, 1.0, at(0.4, 1.2));
+            d.run(1.5);
+        }
+    }
+    println!("  {:5.1} s  landing on hard ground, gravel, grass", d.now());
+    for g in [Ground::Hard, Ground::Gravel, Ground::Grass] {
+        d.sounds.land(g, 6.0, 1.0, at(0.4, 1.2));
+        d.run(0.9);
+    }
+    println!("  {:5.1} s  wind, then waves", d.now());
+    d.sounds.bed(Bed::Wind, 0.8);
+    d.run(8.0);
+    d.sounds.bed(Bed::Wind, 0.0);
+    d.sounds.bed(Bed::Waves, 0.8);
+    d.run(13.0);
     d.save(&dir);
 }

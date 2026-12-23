@@ -37,6 +37,8 @@ pub enum Kind {
     Wind,
     Waves,
     Thunder,
+    /// Not recorded: an [`crate::Effect`], whose number is in `Clip::who`.
+    Made,
 }
 
 /// How a recording may be bent.
@@ -131,12 +133,14 @@ impl Bank {
     #[cfg(feature = "embed")]
     pub fn builtin() -> Bank {
         let clips = crate::clips::CLIPS.iter().map(|e| Clip::new(e, e.ogg)).collect::<Result<_, _>>();
-        Bank { clips: clips.unwrap_or_else(|e| panic!("{e}")) }
+        let mut clips = clips.unwrap_or_else(|e| panic!("{e}"));
+        crate::made::add_to(&mut clips);
+        Bank { clips }
     }
 
     /// Reads the recordings through `get`, which is given a name such as
     /// `meow_a` and returns the bytes of `assets/sound/meow_a.ogg`. What `get`
-    /// does not have stays silent.
+    /// does not have stays silent. Synthesised effects are always there.
     pub fn load(mut get: impl FnMut(&str) -> Option<Vec<u8>>) -> Result<Bank, BadSound> {
         let mut clips = vec![];
         for e in crate::clips::CLIPS {
@@ -144,6 +148,7 @@ impl Bank {
                 clips.push(Clip::new(e, &b)?);
             }
         }
+        crate::made::add_to(&mut clips);
         Ok(Bank { clips })
     }
 
@@ -159,6 +164,11 @@ impl Clip {
     fn new(e: &Entry, ogg: &[u8]) -> Result<Clip, BadSound> {
         let data = decode(ogg).map_err(|m| BadSound(e.name, m))?;
         Ok(Clip::from_samples(e, data))
+    }
+
+    pub(crate) fn made(name: &'static str, kind: Kind, shape: Shape, who: u8, mut data: Vec<f32>) -> Clip {
+        data.resize(data.len() + PAD, 0.0);
+        Clip { name, kind, shape, who, data, marks: vec![], period: 0.0 }
     }
 
     pub(crate) fn from_samples(e: &Entry, mut data: Vec<f32>) -> Clip {

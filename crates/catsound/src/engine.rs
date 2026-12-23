@@ -1,6 +1,7 @@
 //! The audio side. Everything is allocated in `new`; `fill` never is.
 
 use crate::bank::{Bank, Clip, Kind, RATE, Shape};
+use crate::made::Effect;
 use crate::mood::Call;
 use crate::queue::{Message, Reader, Spot};
 use crate::rng::Rng;
@@ -74,8 +75,9 @@ struct Player {
 }
 
 /// How far a kind of sound carries, in metres.
-fn reach(k: Kind) -> f32 {
-    match k {
+fn reach(c: &Clip) -> f32 {
+    match c.kind {
+        Kind::Made => Effect::ALL.get(c.who as usize).map_or(20.0, |e| e.level().1),
         Kind::Purr => 9.0,
         Kind::StepHard | Kind::StepGravel | Kind::StepGrass => 16.0,
         Kind::Trill | Kind::Chatter => 28.0,
@@ -142,7 +144,7 @@ impl Player {
             on: true,
             from,
             spot,
-            reach: reach(clips[clip].kind),
+            reach: reach(&clips[clip]),
             wait: call.wait.max(0.0) * sr,
             pos: call.part[0] as f64 * len,
             start: call.part[0] as f64 * len,
@@ -588,7 +590,7 @@ impl Engine {
                 let d = p.bass.run(v);
                 *o = (d * (1.0 + b) + (v - d) * t) * (g0 + (g1 - g0) * i as f32 / BLOCK as f32);
             }
-            p.placer.run(&x, hear(&self.me, &p.spot, reach(Kind::Purr)), sr, &mut out, &mut echo);
+            p.placer.run(&x, hear(&self.me, &p.spot, reach(&clips[p.clip])), sr, &mut out, &mut echo);
             p.on = p.goal > 0.0 || p.level > 0.002;
         }
         self.inside += (self.me.inside.clamp(0.0, 1.0) - self.inside) * per(0.25);

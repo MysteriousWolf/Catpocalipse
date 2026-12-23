@@ -3,9 +3,13 @@
 //! the mood can be heard.
 //!
 //! Some kinds of call were not found under a usable licence. Then the nearest
-//! real recording is bent towards it, see `stand_in` in `mood.rs`; nothing is
-//! made up from scratch. `tools/wanted.txt` lists what is still to be fetched.
+//! real recording is bent towards it, see `stand_in` in `mood.rs`; no call
+//! of a cat or dog is made up from scratch. `tools/wanted.txt` lists what is still to be fetched.
 //! A kind with no recording and no stand-in stays silent.
+//!
+//! What happens rather than speaks (blows, breaking pots, horns, wings, mice:
+//! [`Effect`]) is synthesised in `made.rs`, and so are wind and waves until a
+//! recording of them is in the bank.
 //!
 //! The game keeps [`Sounds`], the audio callback keeps [`Engine`]. They talk
 //! through a queue that never blocks.
@@ -25,6 +29,7 @@
 mod bank;
 mod clips;
 mod engine;
+mod made;
 mod mood;
 mod queue;
 mod rng;
@@ -35,6 +40,7 @@ mod tests;
 
 pub use bank::{BadSound, Bank, Clip, Kind, RATE, Shape};
 pub use engine::{Bed, Engine};
+pub use made::Effect;
 pub use mood::{Call, Mood, Plan};
 pub use queue::{Duck, Spot};
 pub use voice::{Species, Voice};
@@ -153,7 +159,28 @@ impl Sounds {
         let size = number(size, 1.0);
         let high = (1.35 - 0.3 * press) / size.clamp(0.3, 3.0).powf(0.3);
         // Paws are soft: dull and quiet unless the cat lands hard.
-        self.once(kind, 0.10 + 0.5 * press * press, high, -9.0 + 7.0 * press, spot);
+        let (gain, tone) = (0.10 + 0.5 * press * press, -9.0 + 7.0 * press);
+        if kind == Kind::StepGrass && !self.bank.has(kind) {
+            // No recording of grass yet: gravel, much quieter and duller.
+            return self.once(Kind::StepGravel, gain * 0.5, high * 0.9, tone - 8.0, spot);
+        }
+        self.once(kind, gain, high, tone, spot);
+    }
+
+    /// Something happens. `much` is how hard, 0..1; `size` is that of the animal
+    /// or thing, 1 for a normal one, bigger is deeper.
+    pub fn effect(&mut self, effect: Effect, much: f32, size: f32, spot: Spot) {
+        let much = unit(much, 0.5);
+        let high = number(size, 1.0).clamp(0.3, 3.0).powf(-0.35) * (0.94 + 0.12 * much);
+        let gain = effect.level().0 * (0.3 + 0.7 * much);
+        self.pick(Kind::Made, Some(effect as u8), gain, high, -7.0 + 8.0 * much, spot);
+    }
+
+    /// Four paws come down after a jump, at `speed` metres per second.
+    pub fn land(&mut self, ground: Ground, speed: f32, size: f32, spot: Spot) {
+        let hard = unit(number(speed, 2.0) / 9.0, 0.3);
+        self.step(ground, 0.35 + 0.65 * hard, size, spot);
+        self.effect(Effect::Thud, hard, size, spot);
     }
 
     /// A clap of thunder, `far` metres away. Start it that much later than the
@@ -164,12 +191,18 @@ impl Sounds {
     }
 
     fn once(&mut self, kind: Kind, gain: f32, pitch: f32, tone: f32, spot: Spot) {
-        let n = self.bank.of(kind).count();
+        self.pick(kind, None, gain, pitch, tone, spot);
+    }
+
+    /// Plays any one of the recordings of a kind, or only those numbered `who`.
+    fn pick(&mut self, kind: Kind, who: Option<u8>, gain: f32, pitch: f32, tone: f32, spot: Spot) {
+        let fits = |c: &(usize, &Clip)| who.is_none_or(|w| c.1.who == w);
+        let n = self.bank.of(kind).filter(fits).count();
         if n == 0 {
             return;
         }
         let nth = self.rng.next() as usize % n;
-        let Some((clip, _)) = self.bank.of(kind).nth(nth) else { return };
+        let Some((clip, _)) = self.bank.of(kind).filter(fits).nth(nth) else { return };
         let r = &mut self.rng;
         let call = Call {
             clip: clip as u16,

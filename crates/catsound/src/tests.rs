@@ -276,6 +276,34 @@ mod real {
     }
 
     #[test]
+    fn every_effect_is_heard_and_never_the_same_twice() {
+        let b: Arc<Bank> = Bank::builtin().into();
+        for (i, f) in Effect::ALL.into_iter().enumerate() {
+            assert_eq!(f as usize, i);
+            let (mut e, mut s) = new(SR, b.clone(), 3);
+            let mut takes = vec![];
+            for _ in 0..2 {
+                s.effect(f, 0.8, 1.0, HERE);
+                let mut out = vec![0.0; (2.5 * SR) as usize * 2];
+                e.fill(&mut out);
+                assert_eq!(e.playing(), 0, "{f:?} does not end");
+                let top = out.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+                assert!((0.02..0.9).contains(&top), "{f:?}: {top}");
+                takes.push(out);
+            }
+            assert!(takes[0] != takes[1], "{f:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_made_never_carries_a_recorded_name() {
+        let b = Bank::builtin();
+        let made = b.clips.iter().filter(|c| c.name.starts_with("made_")).count();
+        assert_eq!(made + crate::clips::CLIPS.len(), b.clips.len());
+        assert!(b.clips.iter().filter(|c| c.kind == Kind::Made).all(|c| c.name.starts_with("made_")));
+    }
+
+    #[test]
     fn every_credit_is_written_down() {
         let text = include_str!("../../../assets/sound/CREDITS.md");
         for e in crate::clips::CLIPS {
