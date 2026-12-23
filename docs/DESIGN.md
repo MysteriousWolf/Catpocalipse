@@ -51,8 +51,20 @@ Most missions can be played in more than one way: quietly or loudly, cleanly or 
 - Third person by default, with a first-person view.
 - Fur cuts and outfits.
 - The body changes with how you live: fitter and stronger, or fat and slow.
-- The story follows a duo, one male and one female cat.
 - A defeated cat wakes up at a vet or a shelter with a penalty. The game never ends there.
+
+## The duo
+
+The story follows two cats, one male and one female.
+
+- You start with one. The second joins through an introductory mission, once the two have got along.
+- From then on you can switch between them more or less freely.
+- In some missions you play one and the computer plays the other.
+- Each has distinct abilities, so one or the other suits a mission better.
+
+## How animals talk
+
+Animals make real animal sounds, and subtitles say what they mean. A fun mode turns the subtitles off.
 
 ## Gear
 
@@ -75,7 +87,8 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 
 - How large the city is, and which regions it has beyond the five above.
 - The main story's big problem.
-- Whether animals talk, and how.
+- Who the duo are, and what each is good at.
+- Whether people are ever seen.
 - What cats use as money.
 - When and how the one tragedy happens.
 - What a good and a bad ending look like.
