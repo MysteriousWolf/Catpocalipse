@@ -41,6 +41,38 @@ pub struct CatPose {
     pub limp: [f32; 4],
     /// Wind-up of a leap, 0..1.
     pub charge: f32,
+    /// Small signs of feeling, on top of whatever else the cat does.
+    pub signs: Signs,
+}
+/// Small signs of feeling. Each is a level from 0 to 1 unless it says otherwise, and they mix freely
+/// with each other and with every posture. Switch them like lamps: the animator eases in and out.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Signs {
+    /// Treads with the forepaws in turn: "making biscuits". Standing, sitting or lying in a loaf.
+    pub knead: f32,
+    /// Closes the eyes gently: 1 for about 0.7 s, then 0, is a slow blink. 0.4 is a contented squint.
+    pub blink: f32,
+    /// -1 whiskers pressed back, 1 fanned forward.
+    pub whiskers: f32,
+    /// Trembling whiskers and lip, in short bursts: a laugh held in.
+    pub twitch: f32,
+    /// Quick flicks of the ear: left, right. The level sets how often.
+    pub ear_flick: [f32; 2],
+    /// Ears folded back, without the rest of `anger` or `fear`.
+    pub ears_back: f32,
+    /// Looks away and a little down: 1 to its left, -1 to its right. Overrides `look`.
+    pub away: f32,
+    /// Lowers the head and looks at the floor.
+    pub floor: f32,
+    /// Holds its breath. A deeper breath follows when it lets go.
+    pub hold: f32,
+    /// Pushes the brow forward against `look`, or straight ahead: a head bump.
+    pub bump: f32,
+    /// Licks whatever is at `look`: another cat's head, a kitten.
+    pub lick: f32,
+    /// Leans on a neighbour: 1 to its left, -1 to its right. To sit closer, also move the cat
+    /// sideways at up to 0.05 m/s; it shuffles its paws along.
+    pub lean: f32,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Mode { #[default] Ground, Air, Climb, Down }
@@ -67,4 +99,8 @@ pub struct CatFrame {
     pub hackles: f32,
     /// Claws out, 0..1.
     pub claws: f32,
+    /// Swing of the whiskers about their roots, radians, forward positive: left, right.
+    pub whiskers: [f32; 2],
+    /// Tongue out, 0..1. 1 is about 14 mm past the lips.
+    pub tongue: f32,
 }

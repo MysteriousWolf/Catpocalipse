@@ -53,10 +53,10 @@ pub fn skin() -> Pack {
     }
     // Relax skin weights too, so joints bend as folds of skin. Face, ears and toes stay crisp.
     let mut w: Vec<Influence> = verts.iter().map(|v| v.bones.clone()).collect();
-    for it in 0..44 {
+    for it in 0..80 {
         w = par(n, |i| {
             let p = m.pos[i];
-            if (p.z > 0.205 && p.y > 0.22) || (p.y < 0.03 && it > 2) || (p.y < 0.125 && it > 15) || adj[i].is_empty() { return w[i].clone(); }
+            if (p.z > 0.2 && p.y > 0.22) || (p.y < 0.03 && it > 2) || (p.y < 0.125 && it > 15) || (it > 43 && p.z < 0.05) || adj[i].is_empty() { return w[i].clone(); }
             let k = 0.62 / adj[i].len() as f32;
             let mut a: Influence = w[i].iter().map(|x| (x.0, x.1 * 0.38)).collect();
             for j in &adj[i] { for (b, v) in &w[*j as usize] { match a.iter_mut().find(|a| a.0 == *b) { Some(a) => a.1 += v * k, None => a.push((*b, v * k)) } } }

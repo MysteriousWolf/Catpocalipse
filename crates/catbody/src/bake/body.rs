@@ -12,7 +12,18 @@ fn vertebral() -> BoneFn {
     let mids: Vec<(usize, Vec3)> = (0..28).map(|i| (i, (BONES[i].head + BONES[i].tail) * 0.5)).collect();
     Arc::new(move |p| {
         // Mostly by z; the neck rises, so there y counts too.
-        let mut w: Influence = mids.iter().map(|(b, m)| { let (dz, dy) = (p.z - m.z, if p.z > 0.13 { (p.y - m.y) * 0.55 } else { 0.0 }); (*b, (-(dz * dz + dy * dy) / (2.0 * 0.017f32.powi(2))).exp()) }).collect();
+        let near = |b: usize, p: Vec3, wide: f32| { let m = mids[b].1; let (dz, dy) = (p.z - m.z, if p.z > 0.13 { (p.y - m.y) * 0.55 } else { 0.0 }); (-(dz * dz + dy * dy) / (2.0 * wide * wide)).exp() };
+        let mut w: Influence = (0..28).map(|b| (b, near(b, p, 0.017))).collect();
+        let sum: f32 = w.iter().map(|w| w.1).sum::<f32>().max(1e-9);
+        // The throat and the front of the chest are one loose sheet from the ribs to the upper neck:
+        // spread over a few vertebrae far apart, so that it bends instead of creasing.
+        let a = st((p.z - 0.085) / 0.04) * st((0.205 - p.y) / 0.035) * (1.0 - st((p.z - 0.175) / 0.03));
+        if a > 0.0 {
+            let far = [15, 18, 21, 25]; let at = [0.075f32, 0.108, 0.138, 0.170];
+            let f = at.map(|z| (-((p.z - z) / 0.022).powi(2) / 2.0).exp()); let s: f32 = f.iter().sum::<f32>().max(1e-9);
+            for x in &mut w { x.1 *= (1.0 - a) / sum; }
+            for k in 0..4 { w[far[k]].1 += a * f[k] / s; }
+        }
         w.sort_by(|a, b| b.1.total_cmp(&a.1)); w.truncate(4);
         let s: f32 = w.iter().map(|w| w.1).sum::<f32>().max(1e-9);
         for w in &mut w { w.1 /= s; }
@@ -21,9 +32,9 @@ fn vertebral() -> BoneFn {
 }
 /// Trunk cross-sections: z, centre height, half width, half height. Deeper than wide, as in life.
 const SEC: [[f32; 4]; 12] = [
-    [-0.172, 0.220, 0.013, 0.020], [-0.155, 0.216, 0.026, 0.032], [-0.125, 0.208, 0.0335, 0.042], [-0.095, 0.2045, 0.036, 0.0465],
-    [-0.060, 0.2010, 0.0405, 0.0510], [-0.020, 0.1955, 0.0450, 0.0555], [0.020, 0.189, 0.0465, 0.0600], [0.055, 0.1865, 0.0435, 0.0615],
-    [0.085, 0.1875, 0.0375, 0.0585], [0.112, 0.1925, 0.0305, 0.050], [0.135, 0.200, 0.024, 0.039], [0.152, 0.207, 0.018, 0.029],
+    [-0.172, 0.209, 0.018, 0.022], [-0.155, 0.2085, 0.029, 0.034], [-0.125, 0.2060, 0.0365, 0.0440], [-0.095, 0.2050, 0.0390, 0.0490],
+    [-0.060, 0.2020, 0.0425, 0.0535], [-0.020, 0.1960, 0.0460, 0.0580], [0.020, 0.189, 0.0475, 0.0610], [0.055, 0.1875, 0.0460, 0.0625],
+    [0.085, 0.1900, 0.0430, 0.0615], [0.112, 0.1940, 0.0385, 0.0555], [0.135, 0.200, 0.0330, 0.0450], [0.152, 0.207, 0.026, 0.034],
 ];
 fn section(z: f32) -> [f32; 3] {
     let i = SEC.iter().skip(1).take(10).filter(|s| s[0] < z).count();
@@ -37,7 +48,7 @@ fn belly(m: &'static Muscle) -> Prim {
     let (d, l2, ten) = (b - a, a.distance_squared(b), (m.r * 0.35).min(0.0035));
     let at = move |p: Vec3| ((p - a).dot(d) / l2).clamp(0.0, 1.0);
     Prim {
-        k: (0.004 + m.r * 0.55).min(0.014), sub: false, c: (a + b) * 0.5, r: l2.sqrt() * 0.5 + m.r,
+        k: (0.006 + m.r * 0.75).min(0.021), sub: false, c: (a + b) * 0.5, r: l2.sqrt() * 0.5 + m.r,
         d: Arc::new(move |p| { let t = at(p); let q = p - a - d * t; (vec3(q.x / m.flat, q.y, q.z).length() - ten - (m.r - ten) * profile(t, m.peak)) * m.flat }),
         bone: Arc::new(move |p| { let t = at(p); let (o, i) = (1.0 - st(t / 0.42), st((t - 0.62) / 0.38)); [(m.origin.0, o), (m.mid, 1.0 - o - i), (m.insertion.0, i)].into_iter().filter(|q| q.1 > 0.001).collect() }),
     }
@@ -65,11 +76,12 @@ pub fn skin() -> Vec<Prim> {
     let vert = vertebral();
     let mut p = vec![trunk(vert.clone())];
     // Neck: cervical column plus splenius and sternocephalicus.
-    p.push(cone(vec3(0.0, 0.213, 0.118), head_mm(0.0, 2.0, 6.0), 0.0355, 0.028, 0.022, &vert));
-    p.push(cone(vec3(0.0, 0.188, 0.137), head_mm(0.0, -9.0, 12.0), 0.027, 0.021, 0.02, &vert));
+    p.push(cone(vec3(0.0, 0.209, 0.112), head_mm(0.0, 1.0, 6.0), 0.0405, 0.0315, 0.028, &vert));
+    p.push(cone(vec3(0.0, 0.189, 0.130), head_mm(0.0, -9.0, 10.0), 0.0325, 0.025, 0.026, &vert));
+    p.push(cone(vec3(0.0, 0.2335, 0.095), head_mm(0.0, 12.0, -2.0), 0.017, 0.015, 0.028, &vert)); // nuchal muscles, withers to skull
     for i in 0..CAUDAL {
-        let b = &BONES[TAIL.start + i]; let r = |t: usize| 0.0112 - 0.0066 * (t as f32 / CAUDAL as f32);
-        p.push(cone(b.head, b.tail, r(i), r(i + 1), if i < 2 { 0.014 } else { 0.005 }, &one(&b.name)));
+        let b = &BONES[TAIL.start + i]; let r = |t: usize| 0.0122 - 0.0076 * (t as f32 / CAUDAL as f32);
+        p.push(cone(b.head, b.tail, r(i), r(i + 1), if i < 2 { 0.026 } else if i < 4 { 0.014 } else { 0.005 }, &one(&b.name)));
     }
     for (s, n) in SIDES {
         let v = |x: f32, y: f32, z: f32| vec3(s * x, y, z);
@@ -79,8 +91,8 @@ pub fn skin() -> Vec<Prim> {
         let mx = |a: &str, c: &str, w: f32| mix(&nm(a), &nm(c), w);
         let shaft = |q: &str, ra: f32, rb: f32, k: f32| cone(b(q).head, b(q).tail, ra, rb, k, &on(q));
         // Shoulder and forelimb: bone cores here, muscles below.
-        p.push(cone(v(0.0215, 0.255, 0.092), b("scapula").tail, 0.0065, 0.0115, 0.014, &on("scapula")));
-        p.push(cone(v(0.0225, 0.254, 0.08), v(0.0225, 0.256, 0.102), 0.0055, 0.0055, 0.01, &on("scapula")));
+        p.push(cone(v(0.0195, 0.243, 0.091), b("scapula").tail, 0.0065, 0.0105, 0.024, &on("scapula")));
+        p.push(cone(v(0.0205, 0.242, 0.080), v(0.0205, 0.243, 0.102), 0.0050, 0.0050, 0.02, &on("scapula")));
         p.push(shaft("humerus", 0.0125, 0.0095, 0.011));
         p.push(ell(v(0.041, 0.1452, 0.0606), vec3(0.0068, 0.0078, 0.0068), 0.008, &mx("radius", "humerus", 0.75))); // elbow point
         p.push(shaft("radius", 0.0088, 0.0066, 0.008));

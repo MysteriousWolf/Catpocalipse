@@ -13,6 +13,7 @@ According to PubMed. "Full text" or "abstract" says how much was read.
 | Shoulder blade slides and turns | Shoulder muscles move and rotate the scapula, which lengthens the step | English 1978, abstract, [10.1242/jeb.76.1.105](https://doi.org/10.1242/jeb.76.1.105) |
 | Paw rolls over its toes | The toe joint extends steadily through stance and flexes quickly before lift-off | Trank & Smith 1996, abstract, [10.1152/jn.1996.75.2.678](https://doi.org/10.1152/jn.1996.75.2.678) |
 | Slow walking | At 0.5–0.8 m/s over ground, steps are longer and diagonal support is favoured | Audet et al. 2026, abstract, [10.1152/jn.00240.2026](https://doi.org/10.1152/jn.00240.2026) |
+| Head shape differs by breed | 69 pure-bred cats fall into round, triangular and wedge-shaped skulls. The abstract gives no sizes | Künzel, Breit & Oppel 2003, abstract, [10.1046/j.1439-0264.2003.00448.x](https://doi.org/10.1046/j.1439-0264.2003.00448.x) |
 | Speeds of trot and gallop | Trot and gallop both seen at 2.25 m/s, gallop to 4 m/s; gallop at 2.1 m/s in the second paper | Smith et al. 1993, abstract, [10.1007/BF00230301](https://doi.org/10.1007/BF00230301); Hoy & Zernicke 1985, abstract, [10.1016/0021-9290(85)90044-2](https://doi.org/10.1016/0021-9290(85)90044-2) |
 
 These set when and which way a part moves. No joint-angle curve was copied from any of them.
@@ -36,6 +37,8 @@ For most of these only the abstract was read.
 ## Estimated
 
 - **Bone lengths and joint positions** are proportional estimates, not values from a table. Boonsri et al. 2019 ([10.1007/s12565-019-00480-8](https://doi.org/10.1007/s12565-019-00480-8)) measured cat bones, but its tables were not available. All lengths are in `src/anatomy.rs`, so measured ones can replace them.
+- **Head size, neck thickness, how far the shoulder blades rise and the slope of the rump** were set by eye. The search for a head-to-body ratio found no numbers that could be read.
+- **Signs of feeling** (rhythm of kneading, length of a slow blink, licking speed, whisker and ear movement) were set by eye.
 - **Vertebrae** (7 neck, 13 chest, 7 lumbar, sacrum as one bone, 20 tail) follow textbook anatomy; not checked against a source.
 - **The pantograph rule** (thigh roughly parallel to the long foot bones) is a common simplification of the hind limb, not something measured here.
 - **Muscle sizes, spring stiffness, damping, angle limits, stance share and stride length by speed** were tuned by eye and by the tests.
@@ -45,24 +48,28 @@ For most of these only the abstract was read.
 ## How it is built
 
 1. **Skeleton.** 70 bones, plus three soft ones: belly pouch and both flanks. The shoulder blade has no joint to the trunk; it slides on the ribs.
-2. **Body.** Muscle and fat volumes are blended as distance fields over the skeleton, meshed, reduced to four levels of detail, and skinned. `cargo run --release -p catbody --features bake --bin bake` writes `assets/cat.bin` and `assets/skeleton.bin` in about 15 seconds. The proportions differ from the old game's, so `public/cat.bin` does not fit this skeleton.
+2. **Body.** Muscle and fat volumes are blended as distance fields over the skeleton, meshed, reduced to four levels of detail, and skinned. `cargo run --release -p catbody --features bake --bin bake` writes `assets/cat.bin` and `assets/skeleton.bin` in about 20 seconds. The proportions differ from the old game's, so `public/cat.bin` does not fit this skeleton.
 3. **Weight.** Hips and shoulders each have a height and a speed. Gravity pulls them down, every standing leg pushes up according to its load. Steps, stairs and landings use this one mechanism. Landings are damped so that the body stops before the ground.
 4. **Legs.** Each paw has its own clock and stays where it was put until it lifts. The hind limb is solved as a chain of three, the foreleg with a turning shoulder blade.
 5. **Trunk and head.** The back bends in the gallop, hips and chest roll with the load, the neck keeps the head level.
 6. **Tail.** 20 joints with bending stiffness and damping, pushed by the pelvis. No joint may turn faster than 12 rad/s.
 7. **Flesh.** Each muscle thickens as it shortens, so that its volume stays roughly the same, tightens when its leg carries weight, and swings a little after a jolt. The belly pouch and flanks hang on springs.
 8. **Growing up.** `Shape { age, build }` scales the bones of the one baked mesh while the game runs. `Shape::morph` adds the larger eyes and shorter muzzle.
-9. **Fur and coats.** Described in `crates/catfur`.
+9. **Signs of feeling.** `CatPose.signs` holds kneading, slow blink, whiskers, a held-in laugh, ear flick, ears back, looking away, looking at the floor, held breath, head bump, licking and leaning. Each is a level that can be switched like a lamp; the animator eases it in and out on top of any posture. Whiskers and tongue come out as `CatFrame.whiskers` and `CatFrame.tongue`, for the renderer to draw.
+10. **Fur and coats.** Described in `crates/catfur`.
 
 ## Checked by tests
 
-`cargo test --release -p catbody` plays 33 scenes and fails when a limit is broken. An adult at 60 frames a second:
+`cargo test --release -p catbody` plays 45 scenes and fails when a limit is broken. An adult at 60 frames a second:
 
 | | Walk | Trot | Gallop | Worst scene |
 |---|---|---|---|---|
-| Standing paw slips | 1.0 mm | 4.4 mm | 4.4 mm | 10.9 mm, climbing |
-| Fastest limb joint | 21 rad/s | 30 rad/s | 71 rad/s | 96 rad/s, start of a sprint |
+| Standing paw slips | 1.0 mm | 4.2 mm | 1.7 mm | 5.3 mm, stairs |
+| Fastest limb joint | 22 rad/s | 30 rad/s | 72 rad/s | 96 rad/s, sprint and hard stop |
 | Fastest tail joint | 0.3 rad/s | 0.6 rad/s | 1.6 rad/s | 12 rad/s, sitting down and leaping |
+
+At 144 frames a second paws slip up to 5.5 mm. One foreleg joint reaches 169 rad/s for a single frame on the stairs.
+Every sign is also played on every posture, alone and all together: it must show, stay smooth, and wear off.
 
 Bones keep their length to within 3 mm and no paw joint goes below the ground. The adult is held to these limits at 60, 90 and 144 frames a second, and everything stays bounded from 15 to 144 and with uneven frames.
 
@@ -71,3 +78,5 @@ Bones keep their length to within 3 mm and no paw joint goes below the ground. T
 ## Looking at it
 
 `cargo run --release -p catbody --example strip -- walk,gallop --view side,front --skeleton --out strip.png`. The scenes are in `src/demo.rs`, the options at the top of `examples/strip.rs`.
+
+`cargo run --release -p catbody --example clip -- hunt --view side --out hunt.mp4` makes a 1280 x 720 film of a scene (needs ffmpeg). Add `--frames DIR` to keep the single frames, `--slow 4` for slow motion.
