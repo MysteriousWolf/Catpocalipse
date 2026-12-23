@@ -6,5 +6,8 @@ license.workspace = true
 
 [dependencies]
 bevy.workspace = true
-harness.workspace = true
 catbody.workspace = true
+bytemuck = { version = "1.25", features = ["derive"] }
+
+[dev-dependencies]
+harness.workspace = true
