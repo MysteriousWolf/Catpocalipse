@@ -1,0 +1,13 @@
+[package]
+name = "catmusic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# No dependencies on purpose: this crate runs inside an audio callback, in the
+# browser and natively, and must not drag anything else in there.
+[dependencies]
+
+[[example]]
+name = "wasm_bench"
+crate-type = ["cdylib"]

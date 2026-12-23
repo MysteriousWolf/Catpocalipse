@@ -33,3 +33,5 @@ Rendering here is software Vulkan (llvmpipe): slow, and no guide to real frame r
 This machine has 4 cores and one shared `target/` folder. Build only your own crate (`-p`), and never run `cargo clean`.
 
 The browser build is checked with `node tools/webshot.mjs <folder> out.png`. Known gaps there: Bevy turns off its SSAO and environment map generation.
+
+`crates/catmusic` composes and plays the music live. It has no dependencies and never allocates while playing. See [MUSIC.md](MUSIC.md).
