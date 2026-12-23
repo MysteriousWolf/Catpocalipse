@@ -78,6 +78,12 @@ The story follows two cats, one male and one female.
 
 Animals make real animal sounds, and subtitles say what they mean. A fun mode turns the subtitles off.
 
+## Animal sounds
+
+- They must be really good: real recordings from open libraries, with the source and licence noted for each.
+- No two calls sound quite the same. Pitch, length and timing vary, and every animal has its own voice.
+- They carry mood. What you hear depends on how the animal feels and what is going on.
+
 ## Gear
 
 - Cat weapon dealers sell gear, from simple tricks up to laser eyes. The wildest gear, laser eyes included, comes after the ending.

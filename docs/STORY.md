@@ -1,7 +1,7 @@
 # Main story, first draft
 
 Written from the owner's direction: a duo who go from enemies to friends to lovers, a chain of villains each worse than the last, a relatable mastermind with one crucial flaw, several twists, good and bad endings.
-**Names and everything marked (idea) are proposals.** Aim (idea): 4 to 6 polished hours.
+**The villains' names are liked by the owner, Gary most of all. The duo's names are placeholders until they choose. Everything marked (idea) is a proposal.** Aim (idea): 4 to 6 polished hours.
 
 ## In one paragraph
 
@@ -20,6 +20,10 @@ Someone is turning the clans against each other. Socket, a charming stray, and S
 | Her Fluffiness | Boss 5, the rich hill | A clean, closed border | Lets others starve politely |
 | Marmalade | Wise old friend on the mountain edge | To protect someone | Lies out of love |
 | Gary | "Who?" | To get every cat out alive | Tells nobody the truth |
+
+## The Gary joke
+
+His name is the most forgettable thing about him, and the whole game quietly plays with it. Cats call him Greg, Gerry, Barry or "what's-his-face". Subtitles sometimes just say "Someone". Other cats smirk, and nobody explains why. It is a joke for four acts and a clue the whole time.
 
 ## Act 1: Turf
 
@@ -75,4 +79,4 @@ The kittens, their life stages and their own missions, the wildest gear, and unf
 
 - **The one tragedy.** It could be a kitten lost in act 5, or in the later kitten story. If in act 5, the kittens must be born before it.
 - **How the neighbourhood is saved**, if people are never seen.
-- All names.
+- The duo's names.
