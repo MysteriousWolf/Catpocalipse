@@ -63,6 +63,11 @@ The story follows two cats, one male and one female.
 - From then on you can switch between them more or less freely.
 - In some missions you play one and the computer plays the other.
 - Each has distinct abilities, so one or the other suits a mission better.
+- Each has one signature ability, in the style of GTA V: slightly supernatural, limited, and it recharges. Slow time and shrugging off damage are examples, not final.
+
+## The villain
+
+The boss in the opening is not the main villain. Someone who looked unimportant there, such as one of the henchmen, could turn out to be the mastermind behind everything.
 
 ## How animals talk
 
@@ -70,7 +75,7 @@ Animals make real animal sounds, and subtitles say what they mean. A fun mode tu
 
 ## Gear
 
-- Cat weapon dealers sell gear, from simple tricks up to late-game laser eyes.
+- Cat weapon dealers sell gear, from simple tricks up to laser eyes. The wildest gear, laser eyes included, comes after the ending.
 - Skateboards as vehicles.
 
 ## Looking after yourself
@@ -88,7 +93,7 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- The main story's big problem.
+- What the mastermind wants, and what they do to deserve being the villain.
 - The duo's names, looks and abilities, and which of the two you start with.
 - What happens to the enemy boss in the opening.
 - Whether people are ever seen.
