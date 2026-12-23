@@ -80,20 +80,24 @@ impl Rest {
                 }
             }
         };
+        Rest::build(&BONES, factor, k * 0.011 + fat * 0.022)
+    }
+    /// The rest pose of any species: `factor` gives length and thickness of each bone.
+    pub(crate) fn build(bones: &[Bone], factor: impl Fn(usize) -> (f32, f32), belly: f32) -> Rest {
         let n = BONE_COUNT;
-        let mut r = Rest { head: vec![Vec3::ZERO; n], off: vec![Vec3::ZERO; n], dir: vec![Vec3::Z; n], len: vec![0.0; n], warp: vec![Mat3A::IDENTITY; n], leg: 1.0, stand: [0.0; 2], belly: k * 0.011 + fat * 0.022 };
-        for (i, b) in BONES.iter().enumerate() {
+        let mut r = Rest { head: vec![Vec3::ZERO; n], off: vec![Vec3::ZERO; n], dir: vec![Vec3::Z; n], len: vec![0.0; n], warp: vec![Mat3A::IDENTITY; n], leg: 1.0, stand: [0.0; 2], belly };
+        for (i, b) in bones.iter().enumerate() {
             let v = b.tail - b.head; let d = v.normalize();
             let (l, g) = factor(i);
             let da = Vec3A::from(d);
             r.warp[i] = Mat3A::from_diagonal(Vec3::splat(g)) + Mat3A::from_cols(da * da.x, da * da.y, da * da.z) * (l - g);
             r.dir[i] = d; r.len[i] = v.length() * l;
-            if let Some(p) = b.parent { r.off[i] = r.warp[p] * (b.head - BONES[p].head); r.head[i] = r.head[p] + r.off[i]; } else { r.head[i] = b.head; }
+            if let Some(p) = b.parent { r.off[i] = r.warp[p] * (b.head - bones[p].head); r.head[i] = r.head[p] + r.off[i]; } else { r.head[i] = b.head; }
         }
         // Stand it on its hind paws; the animator levels the forehand.
         let down = PAW_H - r.head[LIMB0[0] + 8].y;
         for h in &mut r.head { h.y += down; }
-        let adult = BONES[LIMB0[0] + 5].head.y - PAW_H;
+        let adult = bones[LIMB0[0] + 5].head.y - PAW_H;
         r.stand = [r.head[SACRUM].y, r.head[CHEST].y - (r.head[LIMB0[0] + 4].y - PAW_H)];
         r.leg = (r.head[LIMB0[0] + 5].y - PAW_H) / adult;
         r

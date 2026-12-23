@@ -1,5 +1,6 @@
 //! Turns anatomy into meshes: skin at four levels of detail, teeth and claws, bone surfaces.
 pub mod body;
+pub mod dog;
 pub mod sdf;
 pub mod skeleton;
 use crate::asset::{Array, Pack};
@@ -19,9 +20,29 @@ fn reduce(idx: &[u32], pos: &[Vec3], tris: usize, err: f32) -> (Vec<u32>, Vec<us
     (idx, keep)
 }
 
-pub fn skin() -> Pack {
-    let prims = body::skin();
-    let m = mesh(&prims, vec3(-0.09, -0.006, -0.455), vec3(0.09, 0.365, 0.3), 0.00165);
+/// Everything the baker has to know about one species.
+pub struct Recipe {
+    pub prims: Vec<Prim>, pub hard: Vec<Group>,
+    pub lo: Vec3, pub hi: Vec3,
+    pub muscles: &'static [crate::muscles::Muscle],
+    pub coat: fn(Vec3, Vec3, &Influence) -> body::Coat,
+    /// Share of loose bones in the skin weights.
+    pub loose: fn(Vec3, &[(usize, f32)]) -> [(usize, f32); 3],
+    /// Face, where weights stay crisp, and the point it is enlarged about for simplification.
+    pub face: fn(Vec3) -> bool, pub face_z: f32, pub face_at: Vec3,
+    /// Triangles per level of detail.
+    pub tris: [usize; 4],
+    /// Share of triangles kept in teeth and claws.
+    pub hard_ratio: f32,
+}
+fn cat() -> Recipe {
+    Recipe { prims: body::skin(), hard: skeleton::hard_parts(), lo: vec3(-0.09, -0.006, -0.455), hi: vec3(0.09, 0.365, 0.3), muscles: &crate::muscles::MUSCLES, coat: body::coat, loose: body::loose, face: |p| p.z > 0.2 && p.y > 0.22, face_z: 0.2, face_at: vec3(0.0, 0.282, 0.2), tris: [17000, 6500, 1900, 620], hard_ratio: 0.12 }
+}
+pub fn skin() -> Pack { bake(cat()) }
+pub fn dog() -> Pack { bake(dog::recipe()) }
+fn bake(rc: Recipe) -> Pack {
+    let prims = &rc.prims;
+    let m = mesh(prims, rc.lo, rc.hi, 0.00165);
     let n = m.pos.len();
     eprintln!("skin: {n} vertices, {} triangles", m.idx.len() / 3);
     struct Vert { bones: Influence, mus: [(usize, f32); 2], coat: body::Coat, ao: f32 }
@@ -29,7 +50,7 @@ pub fn skin() -> Pack {
         let (p, nr) = (m.pos[i], m.nrm[i]);
         let ds: Vec<(&Prim, f32)> = prims.iter().filter(|q| !q.sub && p.distance(q.c) - q.r < 0.03).map(|q| (q, (q.d)(p))).collect();
         let min = ds.iter().fold(f32::MAX, |a, d| a.min(d.1));
-        let sigma = if p.z > 0.2 || p.y < 0.03 { 0.0022 } else { 0.0065 }; // tighter on face and paws
+        let sigma = if p.z > rc.face_z || p.y < 0.03 { 0.0022 } else { 0.0065 }; // tighter on face and paws
         let mut acc: Influence = Vec::new();
         for (q, d) in ds {
             let w = (-(d - min) / sigma).exp();
@@ -38,7 +59,7 @@ pub fn skin() -> Pack {
         top4(&mut acc);
         let loc: Vec<&Prim> = prims.iter().filter(|q| p.distance(q.c) - q.r < 0.05).collect();
         let ao = [0.006, 0.014, 0.03].iter().map(|s| (evaluate(&loc, p + nr * *s) / s).clamp(0.0, 1.0)).sum::<f32>() / 3.0;
-        Vert { mus: body::muscle_skin(p), coat: body::coat(p, nr, &acc), ao, bones: acc }
+        Vert { mus: body::muscle_skin(rc.muscles, p), coat: (rc.coat)(p, nr, &acc), ao, bones: acc }
     });
     let mut adj: Vec<Vec<u32>> = vec![Vec::new(); n];
     for t in m.idx.chunks(3) { for k in 0..3 { adj[t[k] as usize].push(t[(k + 1) % 3]); } }
@@ -56,7 +77,7 @@ pub fn skin() -> Pack {
     for it in 0..80 {
         w = par(n, |i| {
             let p = m.pos[i];
-            if (p.z > 0.2 && p.y > 0.22) || (p.y < 0.03 && it > 2) || (p.y < 0.125 && it > 15) || (it > 43 && p.z < 0.05) || adj[i].is_empty() { return w[i].clone(); }
+            if (rc.face)(p) || (p.y < 0.03 && it > 2) || (p.y < 0.125 && it > 15) || (it > 43 && p.z < 0.05) || adj[i].is_empty() { return w[i].clone(); }
             let k = 0.62 / adj[i].len() as f32;
             let mut a: Influence = w[i].iter().map(|x| (x.0, x.1 * 0.38)).collect();
             for j in &adj[i] { for (b, v) in &w[*j as usize] { match a.iter_mut().find(|a| a.0 == *b) { Some(a) => a.1 += v * k, None => a.push((*b, v * k)) } } }
@@ -65,17 +86,17 @@ pub fn skin() -> Pack {
     }
     let w: Vec<Influence> = par(n, |i| {
         let mut a = w[i].clone(); a.retain(|x| x.1 > 0.004); top4(&mut a);
-        let soft = body::loose(m.pos[i], &a); let total: f32 = soft.iter().map(|s| s.1).sum();
+        let soft = (rc.loose)(m.pos[i], &a); let total: f32 = soft.iter().map(|s| s.1).sum();
         for x in &mut a { x.1 *= 1.0 - total; }
         a.extend(soft.iter().filter(|s| s.1 > 0.01)); top4(&mut a); a
     });
     // Simplify in a space where face and paws are enlarged, so that they keep their detail.
     let warped: Vec<Vec3> = m.pos.iter().map(|p| {
-        let (g, c) = if p.z > 0.2 { (1.0 + 1.6 * ((p.z - 0.2) / 0.03).min(1.0), vec3(0.0, 0.282, 0.2)) } else { (if p.y < 0.022 { 1.35 } else { 1.0 }, vec3(0.0, 0.022, p.z)) };
+        let (g, c) = if p.z > rc.face_z { (1.0 + 1.6 * ((p.z - rc.face_z) / 0.03).min(1.0), rc.face_at) } else { (if p.y < 0.022 { 1.35 } else { 1.0 }, vec3(0.0, 0.022, p.z)) };
         c + (p - c) * g
     }).collect();
     let mut pack = Pack::default();
-    for (lod, tris) in [17000, 6500, 1900, 620].into_iter().enumerate() {
+    for (lod, tris) in rc.tris.into_iter().enumerate() {
         let (idx, keep) = reduce(&m.idx, &warped, tris, 1.0);
         let (mut nr, mut fw, mut fur, mut si, mut sw, mut mu) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for &i in &keep {
@@ -97,7 +118,7 @@ pub fn skin() -> Pack {
         put("nrm", Array::I8(nr)); put("flow", Array::I8(fw)); put("fur", Array::U8(fur)); put("si", Array::U8(si)); put("sw", Array::U8(sw)); put("mu", Array::U8(mu));
         put("idx", Array::U16(idx.iter().map(|&i| i as u16).collect()));
     }
-    rigid(&mut pack, "hard", skeleton::hard_parts(), 0.0004, 0.12);
+    rigid(&mut pack, "hard", rc.hard, 0.0004, rc.hard_ratio);
     pack
 }
 pub fn bones() -> Pack { let mut p = Pack::default(); rigid(&mut p, "bones", skeleton::groups(), 0.0007, 0.08); p }

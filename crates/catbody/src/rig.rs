@@ -6,11 +6,14 @@
 //! on the ground under the trunk, +Z forward, +Y up (or away from the wall while climbing).
 use crate::anatomy::*;
 use crate::math::*;
-use crate::muscles::MUSCLES;
+use crate::dog::{DogShape, DogSigns};
+use crate::plan::{CAT, DOG, Kind, Plan};
 use crate::shape::{Rest, Shape};
 use crate::{Act, CatFrame, CatPose, Mode, Posture, Signs};
 use glam::{Affine3A, Mat3, Mat3A, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
+
+mod dog;
 
 const G: f32 = 9.81;
 /// Longest step of the inner simulation.
@@ -59,6 +62,11 @@ struct Leg {
 }
 
 pub struct CatRig {
+    /// Skeleton, muscles and face of this species.
+    pub plan: &'static Plan,
+    /// A dog's signals. Set them before `update`; a cat ignores them.
+    pub dog: DogSigns,
+    dog_shape: Option<DogShape>, d: dog::State,
     pub rest: Rest,
     shape: Shape,
     /// Body size: 1 is an average adult.
@@ -103,13 +111,18 @@ fn limb(i: usize) -> usize { LIMB0[i % 2] + if i < 2 { 0 } else { 5 } }
 fn side(i: usize) -> f32 { if i % 2 == 0 { 1.0 } else { -1.0 } }
 
 impl CatRig {
-    pub fn new(shape: Shape, seed: u32) -> CatRig {
-        let rest = Rest::new(shape);
+    pub fn new(shape: Shape, seed: u32) -> CatRig { CatRig::build(&CAT, Rest::new(shape), shape, None, seed) }
+    /// A dog. Draw it with `dog.bin`; everything else works as for a cat.
+    pub fn new_dog(shape: DogShape, seed: u32) -> CatRig {
+        let mut r = CatRig::build(&DOG, shape.rest(), Shape { age: shape.age, build: shape.build }, Some(shape), seed);
+        r.scale = shape.size(); r.frame.claws = 1.0; r.frame.pupil = 0.8; r
+    }
+    fn build(plan: &'static Plan, rest: Rest, shape: Shape, dog_shape: Option<DogShape>, seed: u32) -> CatRig {
         let s = |x: f32| Spring { x, v: 0.0 };
         let mut rng = Rng(seed.wrapping_mul(2654435761) | 1); rng.f(); rng.f();
         CatRig {
-            shape, scale: 1.0, p: rest.head.clone(), q: vec![Quat::IDENTITY; BONE_COUNT], pos: Vec3::ZERO, rot: Quat::IDENTITY,
-            frame: CatFrame { joints: vec![Affine3A::IDENTITY; BONE_COUNT], muscles: vec![0.0; MUSCLES.len()], lids: [1.0; 2], pupil: 0.3, ..Default::default() },
+            plan, dog: DogSigns::default(), dog_shape, d: Default::default(), shape, scale: 1.0, p: rest.head.clone(), q: vec![Quat::IDENTITY; BONE_COUNT], pos: Vec3::ZERO, rot: Quat::IDENTITY,
+            frame: CatFrame { joints: vec![Affine3A::IDENTITY; BONE_COUNT], muscles: vec![0.0; plan.muscles.len()], lids: [1.0; 2], pupil: 0.3, ..Default::default() },
             footfalls: Vec::new(), local: vec![Quat::IDENTITY; BONE_COUNT], legs: Default::default(), last: None, time: rng.f() * 100.0,
             yaw: s(0.0), vel: Vec3::ZERO, acc: Vec3::ZERO, speed: 0.0, yaw_rate: 0.0,
             phase: rng.f(), off: [0.25, 0.75, 0.0, 0.5], freq: 1.0, duty: [0.65; 2], trot: 0.0, gallop: 0.0, moving: false,
@@ -117,13 +130,22 @@ impl CatRig {
             pitch: 0.0, tuck_pelvis: s(0.0), flex: s(0.0), bend: s(0.0), sway: s(0.0), roll_h: s(0.0), roll_f: s(0.0), yaw_h: s(0.0), yaw_f: s(0.0), blade: [s(0.0); 2], mid: [0.0; 4],
             crouch: s(0.0), sit: s(0.0), loaf: s(0.0), sleep: s(0.0), tuck: [s(0.0); 2], climb: s(0.0), down: s(0.0), air: 0.0, arch: s(0.0), narrow: 0.0, charge: s(0.0), brace: 0.0, fall: 0.0, tail_floor: 0.0, terrain: [0.0; 2], air_time: 0.0,
             head_yaw: s(0.0), head_pitch: s(0.0), head_roll: s(0.0), neck: s(0.6), head_y: s(rest.head[SKULL].y), neck_bend: 0.0, jaw: 0.0, ears: [s(0.0); 2], ear_turn: [0.0; 2], gaze: Vec3::ZERO, eyes: Vec2::ZERO, blink: 1.0 + rng.f() * 4.0, flat: 0.0,
-            act_w: 0.0, act_was: Act::None, sg: Signs::default(), sg_blink: s(0.0), tread: 0.0, breath: 0.0, sigh: 0.0, flick: [0.3, 0.6], burst: 0.0, shake: [0.0; 2], tail: vec![[Spring::default(); 2]; CAUDAL], tail_aim: vec![Vec2::ZERO; CAUDAL], tail_q: vec![Quat::IDENTITY; CAUDAL], tail_base: Default::default(), soft: Default::default(), soft_at: Default::default(), mus: vec![Spring::default(); MUSCLES.len()], mus_at: Default::default(),
+            act_w: 0.0, act_was: Act::None, sg: Signs::default(), sg_blink: s(0.0), tread: 0.0, breath: 0.0, sigh: 0.0, flick: [0.3, 0.6], burst: 0.0, shake: [0.0; 2], tail: vec![[Spring::default(); 2]; CAUDAL], tail_aim: vec![Vec2::ZERO; CAUDAL], tail_q: vec![Quat::IDENTITY; CAUDAL], tail_base: Default::default(), soft: Default::default(), soft_at: Default::default(), mus: vec![Spring::default(); plan.muscles.len()], mus_at: Default::default(),
             rng, rest,
         }
     }
     pub fn shape(&self) -> Shape { self.shape }
     /// Changes proportions, for a kitten that grows. Cheap enough to call every few seconds.
-    pub fn set_shape(&mut self, s: Shape) { if s != self.shape { self.shape = s; self.rest = Rest::new(s); } }
+    pub fn set_shape(&mut self, s: Shape) {
+        if s == self.shape { return; }
+        self.shape = s;
+        self.rest = if let Some(d) = &mut self.dog_shape { d.age = s.age; d.build = s.build; d.rest() } else { Rest::new(s) };
+    }
+    pub fn dog_shape(&self) -> Option<DogShape> { self.dog_shape }
+    /// Shapes a rest-pose point of the baked head to this animal's age and muzzle, before skinning.
+    pub fn morph(&self, p: Vec3) -> Vec3 { match &self.dog_shape { Some(d) => d.morph(p), None => self.shape.morph(p) } }
+    /// Eyeball in the rest pose: centre, axis and radius. It moves with the skull bone. `k`: 0 left, 1 right.
+    pub fn eye(&self, k: usize) -> (Vec3, Vec3, f32) { let f = &self.plan.face; (f.eye[k], f.eye_axis[k], f.eye_r * self.dog_shape.map_or(self.shape.eye_scale(), |d| d.eye_scale())) }
 
     /// Moves the cat on by `dt` seconds. `ground(x, z, y)` is the height of the surface under a
     /// world point, looking down from about `y`.
@@ -198,15 +220,16 @@ impl CatRig {
         let wob = 1.0 - sat(self.shape.age * 1.6); // young kittens are unsteady
 
         // ---------- posture ----------
+        self.dog_signs(s, h); let (dg, hb) = (self.d.s, &self.plan.habits); let bark = self.bark(s);
         let still = v < 0.1 && gnd;
-        self.crouch.step(s.crouch, 2.2, 1.0, 0.0, h); self.charge.step(s.charge, 3.0, 1.0, 0.0, h);
+        self.crouch.step(if dg.cower > 0.0 { s.crouch.max(0.85 * dg.cower) } else { s.crouch }, 2.2, 1.0, 0.0, h); self.charge.step(s.charge, 3.0, 1.0, 0.0, h);
         let groom = s.act == Act::Groom && still;
         let want = |p: bool| if still && p { 1.0 } else { 0.0 };
         self.sit.step(want(s.posture == Posture::Sit || (groom && s.posture == Posture::Stand)), if still { 0.95 } else { 1.8 }, 1.0, 0.0, h);
         self.loaf.step(want(matches!(s.posture, Posture::Loaf | Posture::Sleep)), if still { 0.8 } else { 1.8 }, 1.0, 0.0, h);
         self.sleep.step(want(s.posture == Posture::Sleep) * smooth((self.loaf.x - 0.7) / 0.25), if still { 0.5 } else { 2.0 }, 1.0, 0.0, h);
-        for i in 0..2 { let g = if self.loaf.x > 0.72 + i as f32 * 0.2 && s.posture == Posture::Loaf && still && self.sg.knead < 0.15 { 1.0 } else { 0.0 }; self.tuck[i].step(g, if g > 0.0 { 1.0 } else if still { 1.3 } else { 2.0 }, 1.0, 0.0, h); }
-        self.arch.step(if still { (s.fear * 0.85).max(if s.act == Act::Hiss { 0.8 } else { 0.0 }) } else { 0.0 }, 1.8, 0.8, 0.0, h);
+        for i in 0..2 { let g = if self.loaf.x > 0.72 + i as f32 * 0.2 && s.posture == Posture::Loaf && still && self.sg.knead < 0.15 && !hb.sphinx { 1.0 } else { 0.0 }; self.tuck[i].step(g, if g > 0.0 { 1.0 } else if still { 1.3 } else { 2.0 }, 1.0, 0.0, h); }
+        self.arch.step(if still && !hb.sphinx { (s.fear * 0.85).max(if s.act == Act::Hiss { 0.8 } else { 0.0 }) } else { 0.0 }, 1.8, 0.8, 0.0, h);
         self.down.step(downed as u8 as f32, 1.7, 1.0, 0.0, h);
         self.air = damp(self.air, airborne as u8 as f32, if airborne { 16.0 } else { 22.0 }, h);
         if airborne { self.air_time += h; } else if self.air_time > 0.0 { self.brace = 1.0; self.air_time = 0.0; if gnd { self.vh = self.fall; self.vf = self.fall; } }
@@ -241,7 +264,7 @@ impl CatRig {
         self.freq = f * rate * (1.0 + wob * 0.12);
         let stride = v / self.freq;
         let ideal = if climbing { 0.62 } else { mix(mix((0.72 - 0.15 * vv).clamp(0.57, 0.7) + stalk * 0.06, 0.46, self.trot), 0.32, gal) };
-        let reach = [mix(0.255, 0.265, gal), mix(0.27, 0.30, gal)].map(|r| r * self.rest.leg * (1.0 - 0.18 * crouch));
+        let reach = [mix(0.255, 0.265, gal), mix(0.27, 0.30, gal)].map(|r| r * hb.stride * self.rest.leg * (1.0 - 0.18 * crouch));
         for i in 0..2 { self.duty[i] = damp(self.duty[i], ideal.min(reach[i] / stride.max(0.01)).max(0.13), 10.0, h); }
         // Footfall order LF RF LH RH. Crouching evens the spacing out (Bishop et al. 2008).
         let lat = 0.19 + stalk * 0.06;
@@ -265,8 +288,8 @@ impl CatRig {
         let mut airborne_legs = self.legs.iter().filter(|l| !l.planted).count();
         // How the paws stand under shoulders and hips.
         let wide = mix(mix(0.034, 0.026, if self.moving { walk } else { 0.0 }), 0.020, self.trot) * mix(1.0, 0.4, self.narrow) * (1.0 + 0.35 * climb + 0.3 * stalk + wob * 0.35 + 0.25 * loaf);
-        let fore_z = -0.030 - sit * 0.016 - arch * 0.040 + climb * 0.150 + stalk * 0.012 + self.brace * 0.02 + act(Act::Eat) * 0.03 + loaf * 0.05 - gal * 0.004;
-        let hind_z = -0.007 + smooth(sit * 2.4) * 0.086 + arch * 0.075 + loaf * 0.058 - climb * 0.080 + charge * 0.03 + crouch * 0.012;
+        let fore_z = hb.fore_z + if hb.sphinx { loaf * 0.060 + dg.bow * 0.115 + dg.growl * 0.010 - dg.cower * 0.010 } else { 0.0 } - sit * 0.016 - arch * 0.040 + climb * 0.150 + stalk * 0.012 + self.brace * 0.02 + act(Act::Eat) * 0.03 + loaf * 0.05 - gal * 0.004;
+        let hind_z = hb.hind_z + dg.cower * 0.030 + dg.rear * 0.010 + smooth(sit * 2.4) * 0.086 + arch * 0.075 + loaf * 0.058 - climb * 0.080 + charge * 0.03 + crouch * 0.012;
         let calm = if rest_w > 0.02 && rest_w < 0.98 { 0.014 } else { 0.030 };
         for i in 0..4 {
             let (sd, fore) = (side(i), i < 2);
@@ -305,7 +328,7 @@ impl CatRig {
                 if l.planted {
                     let partner = !self.legs[i ^ 1].planted;
                     let busy = if self.yaw_rate.abs() > 1.2 || (rest_w > 0.02 && rest_w < 0.98) { 2 } else { 1 };
-                    if gnd && ((err > calm && !partner && airborne_legs < busy && l.since > 0.05) || l.reach > 0.995) { lift = true; }
+                    if gnd && ((err > calm && !partner && airborne_legs < busy && l.since > 0.05) || l.reach > if dg.shake > 0.02 { 1.03 } else { 0.995 }) { lift = true; }
                 } else { sw += h / mix(0.24, 0.15, sat(self.yaw_rate.abs() / 3.0).max(bell(rest_w))) ; land = sw >= 1.0; }
             }
             let free = l.free;
@@ -379,13 +402,16 @@ impl CatRig {
         // Breath: held, it stops with the chest half full; then comes a sigh.
         let hold = sat(sg.hold); self.breath += h * mix(1.7, 3.2, sat(v * 0.3)) * mix(1.0, 0.7, sleep) * (1.0 - hold) * (1.0 + 0.5 * self.sigh);
         self.sigh = if hold > 0.6 { damp(self.sigh, 1.0, 1.5, h) } else { damp(self.sigh, 0.0, 0.5, h) };
+        self.breath += h * dg.pant * 14.0;
         let breathe = mix(self.breath.sin() * (1.0 + 1.2 * self.sigh * (1.0 - hold)), 0.8, hold);
         let going = smooth(v / 0.4) * (1.0 - sat(crouch)) * lg;
         let mut gh = rh - low * 0.94 - charge * 0.040 * lg - 0.008 * going - 0.004 * self.trot - gal * 0.008;
         let mut gf = rf - low * 1.05 - charge * 0.030 * lg - 0.008 * going - 0.004 * self.trot - gal * 0.008;
-        gh = mix(gh, 0.080 * lg.max(0.85), sit); gf = mix(gf, rf + 0.004, sit);
-        gh = mix(gh, 0.118 * lg.max(0.9), loaf); gf = mix(gf, 0.118 * lg.max(0.9), loaf);
-        gh = mix(gh, 0.092, sleep); gf = mix(gf, 0.088, sleep);
+        let stout = if hb.sphinx { self.rest.warp[LIMB0[0] + 5].x_axis.x.max(1.0) + (1.0 - lg).max(0.0) * 1.0 } else { 1.0 };
+        gh = mix(gh, stout * hb.sit * lg.max(0.85), sit); gf = mix(gf, rf + 0.004, sit);
+        gh = mix(gh, stout * hb.lie[0] * lg.max(0.9), loaf); gf = mix(gf, hb.lie[1] * lg.max(0.9), loaf);
+        gh = mix(gh, stout * hb.sleep[0], sleep); gf = mix(gf, hb.sleep[1], sleep);
+        if hb.sphinx { gh += (dg.bow * 0.004 - dg.cower * 0.016 - dg.rear * 0.012) * lg; gf = mix(gf, 0.128, dg.bow * (1.0 - loaf)) - (dg.sniff * 0.052 * (1.0 - loaf) + dg.cower * 0.006 - dg.growl * 0.002) * lg + bark * 0.016 + dg.rear * 0.165; }
         gh += arch * 0.030 - act(Act::SwipeL).max(act(Act::SwipeR)) * 0.014 - act(Act::Hit) * 0.015;
         gf += arch * 0.004 + act(Act::SwipeL).max(act(Act::SwipeR)) * 0.006 - act(Act::Eat) * 0.030 - act(Act::Hit) * 0.03 + act(Act::Bite) * 0.004 - self.brace * 0.018;
         // Kneading, the weight sinks onto one forepaw after the other. A head bump leans in.
@@ -405,7 +431,7 @@ impl CatRig {
         for (hind, y, vy, goal, gv) in [(true, &mut self.yh, &mut self.vh, self.th.x, self.th.v), (false, &mut self.yf, &mut self.vf, self.tf.x, self.tf.v)] {
             let (a, b, duty) = if hind { (2, 3, self.duty[1]) } else { (0, 1, self.duty[0]) };
             let load = self.legs[a].load + self.legs[b].load;
-            let held = self.climb.x > 0.4 || airborne || downed || rest_w > 0.97;
+            let held = self.climb.x > 0.4 || airborne || downed || rest_w > 0.97 || (!hind && dg.rear > 0.03);
             if self.brace > 0.03 && gnd && rest_w < 0.5 {
                 // A landing: critically damped, just stiff enough to stop within the length of the legs.
                 let w = (-self.fall / (std::f32::consts::E * 0.105 * lg)).max(9.0);
@@ -441,7 +467,7 @@ impl CatRig {
                 } }
             }
             let base = if gnd { if hind { uh } else { uf } } else { 0.0 }; let floor = 0.052 + base.min(0.0); if *y < floor { *y = floor; *vy = vy.max(0.0); }
-            let ceil = 0.36 * lg.max(0.8) + base.max(0.0); if *y > ceil { *y = ceil; *vy = vy.min(0.0); }
+            let ceil = 0.36 * lg.max(0.8) + base.max(0.0) + if hind { 0.0 } else { dg.rear * 0.14 }; if *y > ceil { *y = ceil; *vy = vy.min(0.0); }
         }
 
         // ---------- trunk ----------
@@ -453,22 +479,23 @@ impl CatRig {
         // The unloaded side sinks, the hip of the leading leg goes with it.
         self.roll_h.step(lean(2) * mix(0.075, 0.035, self.trot) * up_w * (1.0 - gal) - self.yaw_rate * v * 0.010 * up_w - sg.lean * 0.055, 3.2, 0.8, 0.0, h);
         self.roll_f.step(lean(0) * mix(0.055, 0.025, self.trot) * up_w * (1.0 - gal) - self.yaw_rate * v * 0.014 * up_w - sg.lean * 0.10 + knead * 0.045 * (self.tread * TAU).sin(), 3.2, 0.8, 0.0, h);
-        self.yaw_h.step((-dh * 1.05).clamp(-0.2, 0.2) * up_w * (1.0 - gal * 0.7), 4.0, 0.9, 0.0, h);
+        self.yaw_h.step((-dh * 1.05).clamp(-0.2, 0.2) * up_w * (1.0 - gal * 0.7) + if dg.wag > 0.0 { self.wag() * 0.13 * smooth((dg.wag - 0.35) / 0.65) * (1.0 - gal) } else { 0.0 }, 4.0, 0.9, 0.0, h);
         self.yaw_f.step((-df * 0.62).clamp(-0.13, 0.13) * up_w * (1.0 - gal * 0.7), 4.0, 0.9, 0.0, h);
         let idle = (t * 0.41).sin() * 0.6 + (t * 0.23 + 1.0).sin() * 0.4;
         self.sway.step(((lean(0) + lean(2)) * 0.5 * mix(0.010, 0.003, self.trot) * (1.0 - self.narrow * 0.7) + if self.moving { 0.0 } else { idle * 0.004 } + wob * (t * 5.0).sin() * 0.004) * up_w + sg.lean * 0.020 + knead * 0.004 * (self.tread * TAU).sin(), 1.8, 0.8, 0.0, h);
         let run = (vv / 6.0).clamp(0.45, 1.0);
         let coil = gal * run * (0.06 + 0.46 * (ph - 0.94 * TAU).cos());
         let x = sat(s.roll.abs() / PI); let twist_arch = bell(x) * 0.7 * self.air;
-        let mut fg = coil + charge * 0.42 + arch * 1.45 + loaf * 0.42 + sit * 0.62 - crouch * 0.04 + twist_arch + act(Act::Hit) * 0.3 + sleep * 0.30 + sat(self.down.x) * 0.34;
+        let mut fg = coil + charge * 0.42 + arch * 1.45 + loaf * 0.42 + sit * 0.62 - crouch * 0.04 + twist_arch + act(Act::Hit) * 0.3 + sleep * 0.30 * hb.curl_up + sat(self.down.x) * 0.34;
         fg += self.air * (smooth(-lv.y / 3.0 + 0.2) * 0.30 - smooth(lv.y / 2.5) * 0.36);
         // Under load the back gives a little; the abdominals pull it round when the legs push.
         let give = (self.vh + self.vf) * 0.5;
-        self.flex.step(fg, mix(4.5, 8.0, gal), 0.75, give * -14.0 * up_w, h);
-        let turning = (lead * 0.75 + self.yaw_rate * 0.055).clamp(-0.75, 0.75) * (1.0 - climb);
+        if hb.sphinx { fg += dg.cower * 0.62 - bark * 0.20 + dg.bow * -0.25; }
+        self.flex.step(fg * hb.flex, mix(4.5, 8.0, gal), 0.75, give * -14.0 * up_w, h);
+        let turning = hb.bend * (lead * 0.75 + self.yaw_rate * 0.055).clamp(-0.75, 0.75) * (1.0 - climb);
         self.bend.step(turning, 3.4, 0.9, 0.0, h);
         let (flex, bend) = (self.flex.x, self.bend.x);
-        let curl = sleep;
+        let curl = sleep * hb.curl_up;
         for q in &mut self.local { *q = Quat::IDENTITY; }
         const LW: [f32; 7] = [0.10, 0.14, 0.16, 0.16, 0.14, 0.11, 0.08];
         let (yaw_h, yaw_f) = (self.yaw_h.x, self.yaw_f.x);
@@ -491,36 +518,36 @@ impl CatRig {
         }
         self.q[SACRUM] = ry(yaw_h - bend * 0.45 - curl * 0.75) * rx(self.pitch + ls); self.fk(LUMBAR.start, NECK.start - 1);
         // Keep the middle of the trunk over the root.
-        let want_z = (self.rest.head[SACRUM].z + self.rest.head[CHEST].z) * 0.5 + arch * 0.01 - charge * 0.022 + act(Act::Bite) * 0.025 - act(Act::Hit) * 0.015 + sg.bump * 0.022 - self.acc.z.clamp(-15.0, 15.0) * 0.0009 * up_w;
+        let want_z = (self.rest.head[SACRUM].z + self.rest.head[CHEST].z) * 0.5 + arch * 0.01 - charge * 0.022 + act(Act::Bite) * 0.025 - act(Act::Hit) * 0.015 + sg.bump * 0.022 + if hb.sphinx { act(Act::Bite) * 0.045 + bark * 0.020 - dg.cower * 0.012 + dg.growl * 0.006 - dg.bow * 0.02 + dg.rear * 0.03 } else { 0.0 } - self.acc.z.clamp(-15.0, 15.0) * 0.0009 * up_w;
         let mid = (self.p[SACRUM] + self.p[CHEST]) * 0.5; let shift = vec3(self.sway.x - mid.x, 0.0, want_z - mid.z);
         for b in 0..NECK.start { self.p[b] += shift; }
         // Roll about the long axis: gait roll, lying down, and the righting reflex, where the
         // front half turns first and the hind half follows so that the total spin stays zero.
         let sg = s.roll.signum();
-        let lay = self.down.x * 1.42 + sleep * 0.75;
+        let lay = self.down.x * 1.42 + sleep * 0.75 * hb.curl_up;
         let r_h = self.roll_h.x + sg * PI * x.powf(0.62) * self.air + lay;
         let r_f = self.roll_f.x + sg * PI * x * x * self.air + lay * mix(1.0, 0.85, sleep);
         let axis = mix(self.p[SACRUM].y - 0.022, 0.5 * (self.yh + self.yf) - 0.045, self.air.max(self.down.x));
         for b in 0..NECK.start {
             let u = if b == SACRUM { 0.0 } else { smooth((b as f32 - 0.5) / 15.0) };
-            let r = rz(mix(r_h, r_f, u)); let c = vec3(0.0, mix(axis, self.p[b].y - 0.03, (1.0 - self.air.max(self.down.x)) * 0.8), self.p[b].z);
+            let r = rz(mix(r_h, r_f, u) + self.shake_roll(0.85 - 0.60 * u) * if b > 12 { 0.62 } else { 1.10 }); let c = vec3(0.0, mix(axis, self.p[b].y - 0.03, (1.0 - self.air.max(self.down.x)) * 0.8), self.p[b].z);
             self.p[b] = c + r * (self.p[b] - c); self.q[b] = r * self.q[b];
         }
 
         // ---------- limbs ----------
-        for i in 0..4 { self.limb(i, s, h, r_f, r_h, downed || self.down.x > 0.4, sleep, act(Act::SwipeL), act(Act::SwipeR), act(Act::Groom) * sit); }
+        for i in 0..4 { self.limb(i, s, h, r_f, r_h, downed || self.down.x > 0.4, sleep * hb.curl_up, act(Act::SwipeL), act(Act::SwipeR), act(Act::Groom) * sit); }
         self.head(s, h, still, up_w);
         self.tail(s, h, arch, sit, loaf, sleep, climb);
-        self.flesh(h, breathe, sleep);
+        self.flesh(s, h, breathe, sleep);
         let claws = matches!(s.act, Act::SwipeL | Act::SwipeR | Act::Mark) || climbing;
-        self.frame.claws = damp(self.frame.claws, (claws as u8 as f32).max(sat(knead) * 0.55), 18.0, h);
-        self.frame.hackles = damp(self.frame.hackles, sat((s.anger * 0.75).max(s.fear)), 4.0, h);
+        if self.is_dog() { self.frame.claws = 1.0; } else { self.frame.claws = damp(self.frame.claws, (claws as u8 as f32).max(sat(knead) * 0.55), 18.0, h); }
+        self.frame.hackles = damp(self.frame.hackles, if self.is_dog() { sat(dg.growl * 0.9) } else { sat((s.anger * 0.75).max(s.fear)) }, 4.0, h);
     }
 
     fn toe_len(&self, i: usize) -> f32 { self.rest.len[limb(i) + if i < 2 { 4 } else { 3 }] * 0.95 }
-    fn place(&mut self, i: usize) { let p = BONES[i].parent.unwrap(); self.p[i] = self.p[p] + self.q[p] * self.rest.off[i]; }
+    fn place(&mut self, i: usize) { let p = self.plan.bones[i].parent.unwrap(); self.p[i] = self.p[p] + self.q[p] * self.rest.off[i]; }
     /// Forward kinematics for a run of bones, both ends included.
-    fn fk(&mut self, a: usize, b: usize) { for i in a..=b { self.place(i); let p = BONES[i].parent.unwrap(); self.q[i] = (self.q[p] * self.local[i]).normalize(); } }
+    fn fk(&mut self, a: usize, b: usize) { for i in a..=b { self.place(i); let p = self.plan.bones[i].parent.unwrap(); self.q[i] = (self.q[p] * self.local[i]).normalize(); } }
     /// Points a bone along `dir` with as little twist from `base` as possible.
     fn aim(&mut self, i: usize, dir: Vec3, base: Quat) { self.q[i] = (turn(base * self.rest.dir[i], dir) * base).normalize(); }
 
@@ -597,7 +624,7 @@ impl CatRig {
             l.busy = sat(sw * 20.0); m = m.lerp(k, sw.powf(0.7)); toe = mix(toe, mix(-0.5, 0.7, arc), sw); l.fold = mix(l.fold, 0.35 * (1.0 - arc), sw);
         }
         if s.act == Act::Groom && i == LF && groom > 0.0 {
-            let k = self.p[SKULL] + self.q[SKULL] * (vec3(0.004, -0.030, 0.082) * self.rest.warp[SKULL].x_axis.x) + vec3(0.0, (self.time * 9.0).sin() * 0.008, 0.0);
+            let k = self.p[SKULL] + self.q[SKULL] * (self.plan.face.mouth * self.rest.warp[SKULL].x_axis.x) + vec3(0.0, (self.time * 9.0).sin() * 0.008, 0.0);
             l.busy = sat(groom * 20.0); m = m.lerp(k, smooth(groom)); toe = mix(toe, 0.5, groom); l.fold = mix(l.fold, 0.9, groom);
         }
         if fore && self.sg.knead > 0.002 && self.sleep.x < 0.5 {
@@ -607,6 +634,16 @@ impl CatRig {
             let c = self.p[CHEST]; let ahead = mix(0.052, 0.096, loaf) + if sit > 0.5 { 0.012 } else { 0.0 };
             let k = vec3(sd * mix(0.030, 0.024, loaf), PAW_H - 0.002 * press + (1.0 - press) * 0.017, c.z + (ahead - 0.026 * back) * lg);
             l.busy = l.busy.max(sat(w * 20.0)); m = m.lerp(k, w); toe = mix(toe, mix(1.15, -0.30, press), w); l.fold = mix(l.fold, 0.45 * (1.0 - press), w);
+        }
+        let dg = self.d.s;
+        if fore && dg.wait.max(dg.whine * 0.7) > 0.02 && !swing && l.free == 0.0 && !self.moving {
+            // Cannot keep its forepaws still.
+            let u = (self.d.tread + if i == 0 { 0.0 } else { 0.5 }).rem_euclid(1.0); let up = bell(sat(u / 0.34)) * dg.wait.max(dg.whine * 0.7) * (1.0 - loaf);
+            m.y += up * 0.024 * lg; m.z += up * 0.006; toe = mix(toe, 0.7, up); l.fold = l.fold.max(up * 0.5); l.busy = l.busy.max(sat(up * 6.0) * 0.8);
+        }
+        if fore && dg.rear > 0.002 {
+            let w = smooth(dg.rear * 1.3); let c = self.p[b0 + 1]; let scratch = (self.time * 5.0 + if i == 0 { 0.0 } else { 2.2 }).sin() * 0.010;
+            m = m.lerp(vec3(sd * 0.036, c.y + 0.030 + scratch, c.z + 0.112), w); l.busy = l.busy.max(sat(w * 20.0)); toe = mix(toe, -1.1, w);
         }
         if s.act == Act::Mark && fore {
             let w = bell(s.act_t).sqrt() * self.act_w; let c = (self.time * 11.0 + if i == 0 { 0.0 } else { PI }).sin();
@@ -619,14 +656,14 @@ impl CatRig {
         if fore {
             let k = i;
             // The blade turns with the leg and rides up the ribs when the leg carries weight.
-            let nominal = self.p[CHEST] + gq * (self.rest.off[b0] + self.rest.warp[b0] * (BONES[b0].tail - BONES[b0].head));
+            let nominal = self.p[CHEST] + gq * (self.rest.off[b0] + self.rest.warp[b0] * (self.plan.bones[b0].tail - self.plan.bones[b0].head));
             let to = gq.inverse() * (m - nominal);
             let ang = to.z.atan2((-to.y).max(0.05));
             let swing_ang = ((ang + 0.20) * 0.52).clamp(-0.36, 0.42) * (1.0 - 0.6 * loaf) - loaf * 0.10 - sit * 0.02;
             self.blade[k].step(swing_ang, 7.0 + 5.0 * self.gallop, 0.9, 0.0, h);
             let a = self.blade[k].x;
             let ride = (l.load - 0.5) * 0.011 * (1.0 - self.air) * (1.0 - loaf) + crouch.max(0.0) * 0.017 + loaf * 0.004 - sit * 0.012 + self.brace * 0.014;
-            let v = self.rest.warp[b0] * (BONES[b0].tail - BONES[b0].head);
+            let v = self.rest.warp[b0] * (self.plan.bones[b0].tail - self.plan.bones[b0].head);
             let r = rx(-a) * rz(-sd * 0.05 * crouch);
             let pivot = v * 0.38;
             self.q[b0] = (gq * r).normalize();
@@ -662,6 +699,9 @@ impl CatRig {
             let ang = mix(stance.clamp(-0.55, 0.95), -1.15, sat(l.fold)) - (l.fold - 1.0).max(0.0) * 1.9;
             heel = fq * vec3(0.0, ang.cos(), -ang.sin());
             if sit > 0.0 { heel = heel.lerp(fq * vec3(0.0, 0.96, -0.28), sit * 0.6 * (1.0 - sat(l.fold))).normalize(); }
+            // Lying like a sphinx or bowing: the whole forearm is on the ground.
+            let prone = if self.plan.habits.sphinx { (loaf * (1.0 - sleep)).max(self.d.s.bow) * (1.0 - sat(l.fold)) } else { 0.0 };
+            if prone > 0.0 { heel = heel.lerp(fq * vec3(0.0, 0.10, -1.0).normalize(), smooth(prone)).normalize_or(heel); }
         } else {
             // Pantograph: thigh and metatarsus stay near parallel, so the leg solves as two rods.
             let (r1, r2) = (a + c, b); let dl = len.min(full).max(0.03);
@@ -709,7 +749,7 @@ impl CatRig {
     }
 
     fn head(&mut self, s: &CatPose, h: f32, still: bool, up_w: f32) {
-        let (t, v, gal) = (self.time, self.speed, self.gallop);
+        let (t, v, gal, tight) = (self.time, self.speed, self.gallop, self.plan.habits.curl_up);
         let (sit, loaf, sleep, climb, down, crouch, arch) = (sat(self.sit.x), sat(self.loaf.x), sat(self.sleep.x), sat(self.climb.x), sat(self.down.x), self.crouch.x, self.arch.x);
         let (aw, at) = (self.act_w, s.act_t.clamp(0.0, 1.0)); let aw = aw * smooth(at * 6.0) * smooth((1.0 - at) * 5.0);
         let act = |a: Act| if s.act == a { aw } else { 0.0 };
@@ -727,6 +767,7 @@ impl CatRig {
             if self.gaze.z < 0.0 { let (a, b, c) = (self.rng.f(), self.rng.f(), self.rng.f()); self.gaze = vec3((a - 0.5) * 1.5, (b - 0.6) * 0.4, 1.0 + c * 3.5); }
             ty = self.gaze.x * (1.0 - sleep) * (1.0 - loaf * 0.4); tp = self.gaze.y * (1.0 - sleep);
         } else { ty = self.bend.x * 0.9 + self.yaw_rate * 0.05; tp = 0.0; }
+        if s.look.is_none() { ty -= self.d.s.cower * 0.8; } ty *= 1.0 - 0.85 * self.d.shake[0];
         ty = mix(ty, sg.away * 1.05, away); tp = mix(tp, 0.16 * sg.away.abs() + 0.62 * sat(sg.floor), away);
         if away > 0.01 { eyes = eyes.lerp(vec2(sg.away * 0.5, -0.35 * sat(sg.floor) - 0.12), away); }
         self.eyes = self.eyes.lerp(eyes.clamp_length_max(0.6), 1.0 - (-22.0 * h).exp());
@@ -734,7 +775,12 @@ impl CatRig {
         self.head_pitch.step(tp.clamp(-0.9, 0.8), 1.9, 0.9, 0.0, h);
         // Elevation of the neck above the horizontal.
         let mut el = 0.92 - walk * 0.38 - trot * 0.48 - gal * 0.72 - sat(crouch) * 0.95 - loaf * 0.10 + sit * 0.10 - self.air * 0.45 - climb * 0.35 - self.charge.x * 0.62 + s.joy * 0.10 - s.anger * 0.35 - arch * 0.45;
-        el = mix(el, -0.95, act(Act::Eat)); el = mix(el, -0.10, act(Act::Groom) * sit); el -= act(Act::Bite) * 0.55; el += act(Act::Meow) * 0.12; el = mix(el, -0.42, sleep); el = mix(el, 0.25, down); el -= act(Act::Hit) * 0.4; el += arch * 0.1;
+        let (dg, bark) = (self.d.s, self.bark(s));
+        if self.is_dog() {
+            el += self.plan.habits.neck + bark * 0.32 + dg.wait * 0.25 + act(Act::Bite) * 0.25 - (dg.growl - s.anger).max(0.0) * 0.35 - dg.growl * 0.25 - dg.cower * 0.40 + dg.bow * 0.10 + dg.whine * 0.10 * (0.5 + 0.5 * (t * 7.0).sin());
+            el = mix(el, -1.38 + 0.05 * (t * 3.1).sin(), dg.sniff);
+        }
+        el = mix(el, -0.95, act(Act::Eat)); el = mix(el, -0.10, act(Act::Groom) * sit); el -= act(Act::Bite) * 0.55; el += act(Act::Meow) * 0.12; el = mix(el, mix(-0.88, -0.42, tight), sleep); el = mix(el, 0.25, down); el -= act(Act::Hit) * 0.4; el += arch * 0.1;
         el -= sat(sg.floor) * 0.42 + sat(sg.knead) * 0.22 + sg.away.abs() * 0.06;
         let near = sat(sg.bump).max(sat(sg.lick));
         if near > 0.0 {
@@ -753,7 +799,7 @@ impl CatRig {
         let want = mix(goal, self.head_y.x, steady).clamp(base.y - reach * 0.97, base.y + reach * 0.97);
         let chest_f = cq * Vec3::Z;
         let limp = down.max(self.air * sat(s.roll.abs()));
-        let sideways = self.head_yaw.x * 0.55 + sleep * 1.05 - (chest_f.x.atan2(chest_f.z)) * 0.5 * (1.0 - sleep);
+        let sideways = self.head_yaw.x * 0.55 + sleep * 1.05 * tight - (chest_f.x.atan2(chest_f.z)) * 0.5 * (1.0 - sleep);
         // Lower neck lifts, upper neck levels: the S-curve of a cat's neck.
         let was_bend = self.neck_bend;
         const NW: [f32; 7] = [0.26, 0.22, 0.17, 0.13, 0.10, 0.07, 0.05];
@@ -768,13 +814,15 @@ impl CatRig {
         self.fk(NECK.start, NECK.end - 1); self.place(SKULL);
         if limp > 0.0 { self.neck_bend = damp(self.neck_bend, 0.25, 6.0 * limp, h); }
         // The skull stays level in the world whatever the neck does.
-        let mut nod = 0.10 + act(Act::Bite) * 0.25 + act(Act::Eat) * (0.95 + (t * 8.0).sin() * 0.05) + s.anger * 0.12 + arch * 0.10 + gal * 0.02 + sleep * 0.32 - act(Act::Meow) * 0.30 + sat(crouch) * 0.02 - loaf * 0.05;
+        let mut nod = 0.10 + act(Act::Bite) * 0.25 + act(Act::Eat) * (0.95 + (t * 8.0).sin() * 0.05) + s.anger * 0.12 + arch * 0.10 + gal * 0.02 + sleep * mix(0.02, 0.32, tight) - act(Act::Meow) * 0.30 + sat(crouch) * 0.02 - loaf * 0.05;
+        if self.is_dog() { nod += dg.sniff * (0.86 + 0.05 * (t * 9.0).sin()) - bark * 0.10 - dg.cower * 0.05 - 0.04 + dg.shake * 0.25 + dg.growl * 0.03 * (t * 53.0).sin() * 0.3; }
         nod += act(Act::Groom) * sit * (0.62 + (t * 9.0).sin() * 0.14);
         nod += sg.bump * (0.50 + 0.06 * (t * 5.0).sin()) + sg.lick * (0.10 - 0.24 * (t * TAU * 1.25 + 0.5).sin()) + sat(sg.knead) * (0.10 + 0.025 * (self.tread * TAU * 2.0).sin()) + sg.twitch * self.burst * 0.02 * (t * 41.0).sin();
-        let roll = -sg.lean * 0.24 + sg.bump * 0.30 + act(Act::Rub) * (s.act_t * TAU * 1.5).sin() * 0.55 + sleep * 0.35 + s.anger * 0.06 * (t * 0.7).sin();
+        let roll = -sg.lean * 0.24 + sg.bump * 0.30 + act(Act::Rub) * (s.act_t * TAU * 1.5).sin() * 0.55 + sleep * 0.35 * tight + s.anger * 0.06 * (t * 0.7).sin();
         self.head_roll.step(roll - self.yaw_rate * 0.02, 3.0, 0.9, 0.0, h);
-        let yaw = self.head_yaw.x + act(Act::Rub) * (s.act_t * TAU * 1.5).sin() * 0.45 + sleep * 1.9 + (t * 23.0).sin() * act(Act::Hit) * 0.1;
-        let level = ry(yaw) * rx(self.head_pitch.x + nod) * rz(self.head_roll.x);
+        let yaw = self.head_yaw.x + act(Act::Rub) * (s.act_t * TAU * 1.5).sin() * 0.45 + sleep * 1.9 * tight + (t * 23.0).sin() * act(Act::Hit) * 0.1;
+        let yaw = yaw + if self.is_dog() { dg.sniff * 0.22 * (t * 1.7).sin() } else { 0.0 };
+        let level = ry(yaw) * rx(self.head_pitch.x + nod) * rz(self.head_roll.x + 1.5 * self.shake_roll(0.0));
         let c1 = self.q[NECK.end - 1];
         let carried = (limp).max(climb * 0.35);
         let mut q = level.slerp(c1 * rx(0.25), carried);
@@ -786,18 +834,19 @@ impl CatRig {
         let a = s.act_t;
         let open = match s.act { Act::Hiss => 0.62 * smooth(a * 6.0) * smooth((1.0 - a) * 5.0), Act::Meow => 0.42 * bell(a), Act::Bite => 0.6 * bell(a * 1.25), Act::Eat => 0.09 + 0.09 * (t * 14.0).sin(), Act::Groom => 0.10 + 0.05 * (t * 9.0).sin(), _ => if v > 6.0 { 0.04 } else { 0.0 } };
         let open = open.max(sat(sg.lick) * (0.10 + 0.09 * (t * TAU * 1.25).sin()));
-        self.frame.tongue = damp(self.frame.tongue, sat(sg.lick) * smooth(0.5 + 0.8 * (t * TAU * 1.25 + 0.4).sin()), 30.0, h);
+        if !self.is_dog() { self.frame.tongue = damp(self.frame.tongue, sat(sg.lick) * smooth(0.5 + 0.8 * (t * TAU * 1.25 + 0.4).sin()), 30.0, h); }
+        let open = if self.is_dog() { self.dog_jaw(s, h) } else { open };
         self.jaw = damp(self.jaw, open, 26.0, h);
-        self.local[MANDIBLE] = rx(self.jaw - JAW_REST_OPEN); self.fk(MANDIBLE, MANDIBLE);
+        self.local[MANDIBLE] = rx(self.jaw - self.plan.face.jaw_open); self.fk(MANDIBLE, MANDIBLE);
         let hard = matches!(s.act, Act::Hiss | Act::Hit) as u8 as f32;
         self.flat = damp(self.flat, sat(s.anger.max(s.fear * 0.8).max(hard).max(gal * 0.4).max(sg.ears_back)), 9.0, h);
-        for k in 0..2 {
+        if self.is_dog() { self.dog_ears(s, h); } else { for k in 0..2 {
             let sg = side(k); if self.rng.f() < h * 0.35 { self.ear_turn[k] = (self.rng.f() - 0.35) * 0.7; }
             // A flick is over in a tenth of a second.
             let often = sat(s.signs.ear_flick[k]); if often > 0.01 { self.flick[k] -= h * (0.6 + 2.6 * often); if self.flick[k] < 0.0 { self.flick[k] = 0.5 + self.rng.f(); self.ears[k].v += 17.0; } } else { self.flick[k] = 0.05; }
             let tw = self.ears[k].step(self.ear_turn[k] * (1.0 - self.flat), 4.0, 0.6, 0.0, h);
             self.local[EARS[k]] = ry(sg * (self.flat + tw * 0.55)) * rx(-self.flat * 0.75 - sleep * 0.05) * rz(-sg * self.flat * 0.62); self.fk(EARS[k], EARS[k]);
-        }
+        } }
         self.blink -= h; if self.blink < -0.16 { self.blink = 2.5 + self.rng.f() * 6.0; }
         let lid = if self.blink < 0.0 { (self.blink / 0.08 + 1.0).abs() } else { 1.0 };
         let slow = if s.act == Act::Blink { 1.0 - 0.95 * smooth(bell(a) * 1.5) } else { 1.0 };
@@ -812,8 +861,9 @@ impl CatRig {
         let lid = lid.min(slow) * mix(mix(1.0, 0.72, (s.joy * 0.6).max(s.anger * 0.5).max(loaf * 0.6)), 0.0, sleep.max(down * 0.9)) * (1.0 - hard * 0.3);
         for l in &mut self.frame.lids { *l = damp(*l, lid, 45.0, h); }
         self.frame.pupil = damp(self.frame.pupil, sat(0.28 + s.fear * 0.7 + s.charge * 0.5 + sat(crouch) * 0.3 - s.anger * 0.1), 5.0, h);
+        if self.is_dog() { self.frame.pupil = damp(self.frame.pupil, 0.75 + 0.25 * dg.cower, 5.0, h); }
         self.frame.gaze = self.eyes;
-            }
+    }
 
     /// The tail is twenty joints, each a damped spring that gets softer towards the tip. Muscles set
     /// the shape it returns to; every push and turn of the pelvis throws it the other way.
@@ -832,6 +882,8 @@ impl CatRig {
         let lying = sit.max(loaf); root = mix(root, -0.75 * loaf * (1.0 - sleep), lying); curl = [mix(curl[0], 0.0, lying), mix(curl[1], 0.0, lying)];
         let wrap_y = sit * 0.205 + loaf * 0.200 * (1.0 - sleep) + sleep * 0.17;
         let (amp, hz) = if s.anger > 0.3 { (0.16 * s.anger, 1.15) } else { (0.030 + 0.020 * mv, 0.23) };
+        let (root, curl, wrap_y, (amp, hz)) = if self.is_dog() { self.dog_tail(sit, loaf, sleep) } else { (root, curl, wrap_y, (amp, hz)) };
+        let (wag, wagging) = if self.is_dog() { (self.wag(), self.d.s.wag * (1.0 - 0.4 * lying) * (1.0 - gal)) } else { (0.0, 0.0) };
         // Counterweight: the tail goes to the outside of a turn and against a stumble.
         let bal = -self.bend.x * 0.55 - self.yaw_rate * 0.030 + self.narrow * (t * 1.9).sin() * 0.30 - self.roll_h.x * 1.2;
         let pf = self.q[SACRUM] * Vec3::Z; let pel = pf.y.clamp(-1.0, 1.0).asin();
@@ -853,11 +905,11 @@ impl CatRig {
             let k = if i < 4 { 0.25 } else { 0.0 };
             let lift = (root + level) * k + if i < 4 { 0.0 } else if u < 0.6 { curl[0] } else { curl[1] };
             let lash = (t * hz * TAU - u * 3.4).sin() * amp * (0.3 + u);
-            let side = bal * if i < 6 { 0.115 } else { 0.025 } + lash + if i > 3 { wrap_y * 1.25 } else if i > 0 { wrap_y * 0.9 } else { 0.0 };
+            let side = bal * if i < 6 { 0.115 } else { 0.025 } + lash + if i > 3 { wrap_y * 1.25 } else if i > 0 { wrap_y * 0.9 } else { 0.0 } + if wagging > 0.0 && i < 7 { wag * wagging * mix(0.20, 0.05, i as f32 / 6.0) } else { 0.0 } + if i < 4 { self.shake_roll(1.2) * 0.6 } else { 0.0 };
             // A resting tail lies where its weight takes it.
             let dn = q.inverse() * -Vec3::Y * mix(0.14, 0.34, loaf * (1.0 - sleep)) * sat(lying * 1.5 - 0.5); let (lift, side) = (lift + dn.y, side + dn.x);
             // Muscle tone changes smoothly.
-            let aim = &mut self.tail_aim[i]; *aim = aim.lerp(vec2(lift, side), 1.0 - (-7.0 * h).exp()); let aim = *aim;
+            let aim = &mut self.tail_aim[i]; *aim = aim.lerp(vec2(lift, side), 1.0 - (-mix(7.0, 40.0, sat(wagging * 3.0)) * h).exp()); let aim = *aim;
             let (x, y) = (q * Vec3::X, q * Vec3::Y);
             let gain = 0.045 + 0.075 * u; let arm = 0.11;
             let push = vec2(-acc.dot(y) / arm - spin.dot(x), -acc.dot(x) / arm + spin.dot(y)) * gain;
@@ -882,7 +934,7 @@ impl CatRig {
     }
 
     /// Belly pouch, flanks, and muscle bellies: springs shaken by the bones they hang on.
-    fn flesh(&mut self, h: f32, breathe: f32, sleep: f32) {
+    fn flesh(&mut self, pose: &CatPose, h: f32, breathe: f32, sleep: f32) {
         let o = self.pos / self.scale;
         let shake = |at: &mut (Vec3, Vec3), w: Vec3| -> Vec3 {
             if at.0 == Vec3::ZERO { *at = (w, Vec3::ZERO); return Vec3::ZERO; }
@@ -890,9 +942,10 @@ impl CatRig {
             let a = (v - at.1) / h; *at = (w, at.1.lerp(v, 1.0 - (-60.0 * h).exp())); a.clamp_length_max(60.0)
         };
         let breath = breathe * mix(0.0011, 0.0020, sleep);
-        for k in 0..3 {
+        let soft = if self.is_dog() { self.dog_lips(pose, h); 1 } else { 3 };
+        for k in 0..soft {
             let b = POUCH + k; self.place(b);
-            let p = BONES[b].parent.unwrap(); let w = o + self.rot * self.p[b];
+            let p = self.plan.bones[b].parent.unwrap(); let w = o + self.rot * self.p[b];
             let a = self.rot.inverse() * shake(&mut self.soft_at[k], w);
             let (f, z, most) = if k == 0 { (2.9, 0.30, 0.016) } else { (4.2, 0.34, 0.007) };
             let sd = if k == 1 { 1.0 } else { -1.0 };
@@ -907,8 +960,8 @@ impl CatRig {
         // One accelerometer per limb: shoulder or thigh.
         let mut jolt = [Vec3::ZERO; 4];
         for i in 0..4 { let b = limb(i) + (i < 2) as usize; let c = (self.p[b] + self.p[b + 1]) * 0.5; let w = o + self.rot * c; jolt[i] = self.rot.inverse() * shake(&mut self.mus_at[i], w); }
-        for (i, m) in MUSCLES.iter().enumerate() {
-            let at = |b: usize, r: Vec3| self.p[b] + self.q[b] * (self.rest.warp[b] * (r - BONES[b].head));
+        let plan = self.plan; for (i, m) in plan.muscles.iter().enumerate() {
+            let at = |b: usize, r: Vec3| self.p[b] + self.q[b] * (self.rest.warp[b] * (r - self.plan.bones[b].head));
             let (a, b) = (at(m.origin.0, m.origin.1), at(m.insertion.0, m.insertion.1));
             let ratio = (a.distance(b) / m.rest_len).clamp(0.55, 1.6);
             // Constant volume: a belly that shortens to L has its radius grow with 1/sqrt(L).
@@ -924,7 +977,7 @@ impl CatRig {
         self.frame.root = Affine3A::from_scale_rotation_translation(Vec3::splat(self.scale), self.rot, self.pos);
         for i in 0..BONE_COUNT {
             let m = Mat3A::from_quat(self.q[i]) * self.rest.warp[i];
-            self.frame.joints[i] = Affine3A { matrix3: m, translation: (self.p[i] - m * BONES[i].head).into() };
+            self.frame.joints[i] = Affine3A { matrix3: m, translation: (self.p[i] - m * self.plan.bones[i].head).into() };
         }
         for (o, m) in self.frame.muscles.iter_mut().zip(&self.mus) { *o = m.x; }
     }
@@ -932,6 +985,8 @@ impl CatRig {
     // ---------- for tests, sounds and debugging ----------
     /// World position of a joint.
     pub fn joint(&self, b: usize) -> Vec3 { self.world(self.p[b]) }
+    /// Where a rest-pose point that belongs to bone `b` is now, in the world.
+    pub fn world_of(&self, b: usize, rest: Vec3) -> Vec3 { self.world(self.p[b] + self.q[b] * (self.rest.warp[b] * (rest - self.plan.bones[b].head))) }
     /// Paw joint in the world, whether it is standing, and how much weight it carries (0..1).
     pub fn paw(&self, i: usize) -> (Vec3, bool, f32) { let l = &self.legs[i]; (self.joint(limb(i) + if i < 2 { 4 } else { 3 }), l.planted && l.busy < 0.05, l.load) }
     /// Tip of the toes in the world: the point that must not slide while the paw stands.

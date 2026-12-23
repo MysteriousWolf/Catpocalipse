@@ -5,8 +5,8 @@ use crate::muscles::{MUSCLES, Muscle, profile};
 use glam::{Vec3, vec3};
 use std::sync::Arc;
 
-fn one(n: &str) -> BoneFn { let i = vec![(bone(n), 1.0)]; Arc::new(move |_| i.clone()) }
-fn mix(a: &str, b: &str, w: f32) -> BoneFn { let i = vec![(bone(a), w), (bone(b), 1.0 - w)]; Arc::new(move |_| i.clone()) }
+pub(super) fn one(n: &str) -> BoneFn { let i = vec![(bone(n), 1.0)]; Arc::new(move |_| i.clone()) }
+pub(super) fn mix(a: &str, b: &str, w: f32) -> BoneFn { let i = vec![(bone(a), w), (bone(b), 1.0 - w)]; Arc::new(move |_| i.clone()) }
 /// Trunk skin follows the vertebrae above it, blended across a few segments.
 fn vertebral() -> BoneFn {
     let mids: Vec<(usize, Vec3)> = (0..28).map(|i| (i, (BONES[i].head + BONES[i].tail) * 0.5)).collect();
@@ -30,20 +30,21 @@ fn vertebral() -> BoneFn {
         w
     })
 }
+pub(super) type Sections = [[f32; 4]; 12];
 /// Trunk cross-sections: z, centre height, half width, half height. Deeper than wide, as in life.
-const SEC: [[f32; 4]; 12] = [
+const SEC: Sections = [
     [-0.172, 0.209, 0.018, 0.022], [-0.155, 0.2085, 0.029, 0.034], [-0.125, 0.2060, 0.0365, 0.0440], [-0.095, 0.2050, 0.0390, 0.0490],
     [-0.060, 0.2020, 0.0425, 0.0535], [-0.020, 0.1960, 0.0460, 0.0580], [0.020, 0.189, 0.0475, 0.0610], [0.055, 0.1875, 0.0460, 0.0625],
     [0.085, 0.1900, 0.0430, 0.0615], [0.112, 0.1940, 0.0385, 0.0555], [0.135, 0.200, 0.0330, 0.0450], [0.152, 0.207, 0.026, 0.034],
 ];
-fn section(z: f32) -> [f32; 3] {
-    let i = SEC.iter().skip(1).take(10).filter(|s| s[0] < z).count();
-    let t = ((z - SEC[i][0]) / (SEC[i + 1][0] - SEC[i][0])).clamp(0.0, 1.0);
+pub(super) fn section(sec: &Sections, z: f32) -> [f32; 3] {
+    let i = sec.iter().skip(1).take(10).filter(|s| s[0] < z).count();
+    let t = ((z - sec[i][0]) / (sec[i + 1][0] - sec[i][0])).clamp(0.0, 1.0);
     let t = t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65;
-    std::array::from_fn(|k| SEC[i][k + 1] + (SEC[i + 1][k + 1] - SEC[i][k + 1]) * t)
+    std::array::from_fn(|k| sec[i][k + 1] + (sec[i + 1][k + 1] - sec[i][k + 1]) * t)
 }
-fn st(v: f32) -> f32 { let v = v.clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) }
-fn belly(m: &'static Muscle) -> Prim {
+pub(super) fn st(v: f32) -> f32 { let v = v.clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) }
+pub(super) fn belly(m: &'static Muscle) -> Prim {
     let (a, b) = (m.origin.1, m.insertion.1);
     let (d, l2, ten) = (b - a, a.distance_squared(b), (m.r * 0.35).min(0.0035));
     let at = move |p: Vec3| ((p - a).dot(d) / l2).clamp(0.0, 1.0);
@@ -53,10 +54,10 @@ fn belly(m: &'static Muscle) -> Prim {
         bone: Arc::new(move |p| { let t = at(p); let (o, i) = (1.0 - st(t / 0.42), st((t - 0.62) / 0.38)); [(m.origin.0, o), (m.mid, 1.0 - o - i), (m.insertion.0, i)].into_iter().filter(|q| q.1 > 0.001).collect() }),
     }
 }
-fn trunk(bone: BoneFn) -> Prim {
-    Prim { k: 0.02, c: vec3(0.0, 0.2, -0.01), r: 0.19, sub: false, bone, d: Arc::new(|p| {
-        let zc = p.z.clamp(SEC[0][0], SEC[11][0]);
-        let [cy, rx, ry] = section(zc);
+pub(super) fn trunk(sec: &'static Sections, bone: BoneFn) -> Prim {
+    Prim { k: 0.02, c: vec3(0.0, 0.2, -0.01), r: 0.19, sub: false, bone, d: Arc::new(move |p| {
+        let zc = p.z.clamp(sec[0][0], sec[11][0]);
+        let [cy, rx, ry] = section(sec, zc);
         let (x, y) = (p.x, p.y - cy);
         let (k0, k1) = ((x / rx).hypot(y / ry), (x / (rx * rx)).hypot(y / (ry * ry)));
         let d = if k1 < 1e-9 { -rx } else { k0 * (k0 - 1.0) / k1 };
@@ -70,11 +71,11 @@ pub fn jaw(x: f32, y: f32, z: f32) -> Vec3 {
     let o = h(0.0, -7.0, 20.0); let q = h(x, y, z) - o; let (s, c) = JAW_REST_OPEN.sin_cos();
     o + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c)
 }
-fn mm(x: f32, y: f32, z: f32) -> Vec3 { vec3(x, y, z) / 1000.0 }
+pub(super) fn mm(x: f32, y: f32, z: f32) -> Vec3 { vec3(x, y, z) / 1000.0 }
 
 pub fn skin() -> Vec<Prim> {
     let vert = vertebral();
-    let mut p = vec![trunk(vert.clone())];
+    let mut p = vec![trunk(&SEC, vert.clone())];
     // Neck: cervical column plus splenius and sternocephalicus.
     p.push(cone(vec3(0.0, 0.209, 0.112), head_mm(0.0, 1.0, 6.0), 0.0405, 0.0315, 0.028, &vert));
     p.push(cone(vec3(0.0, 0.189, 0.130), head_mm(0.0, -9.0, 10.0), 0.0325, 0.025, 0.026, &vert));
@@ -215,9 +216,9 @@ pub fn coat(p: Vec3, n: Vec3, inf: &Influence) -> Coat {
     Coat { flow, len: len * (1.0 - bare), bare, inner }
 }
 /// The two muscles that move this point of skin most, with how strongly each does.
-pub fn muscle_skin(p: Vec3) -> [(usize, f32); 2] {
+pub fn muscle_skin(muscles: &[Muscle], p: Vec3) -> [(usize, f32); 2] {
     let mut top = [(0, 0.0f32); 2];
-    for (i, m) in MUSCLES.iter().enumerate() {
+    for (i, m) in muscles.iter().enumerate() {
         let (a, d) = (m.origin.1, m.insertion.1 - m.origin.1);
         let t = ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0); let pr = profile(t, m.peak);
         let q = p - a - d * t; let out = (vec3(q.x / m.flat, q.y, q.z).length() - m.r * pr) * m.flat;
@@ -229,7 +230,7 @@ pub fn muscle_skin(p: Vec3) -> [(usize, f32); 2] {
 /// How much this point of skin hangs loose: belly pouch, left flank, right flank.
 pub fn loose(p: Vec3, inf: &[(usize, f32)]) -> [(usize, f32); 3] {
     let trunk: f32 = inf.iter().filter(|i| i.0 < NECK.start).map(|i| i.1).sum();
-    let [cy, rx, ry] = section(p.z.clamp(-0.17, 0.15));
+    let [cy, rx, ry] = section(&SEC, p.z.clamp(-0.17, 0.15));
     let z = |c: f32, w: f32| 1.0 - st((p.z - c).abs() / w);
     let (up, side) = ((p.y - cy) / ry, p.x / rx);
     let pouch = z(-0.055, 0.085) * st((-0.25 - up) / 0.6) * 0.75;

@@ -3,6 +3,8 @@ use crate::math::{mix, sat, smooth};
 use crate::{Act, CatPose, Mode, Posture, Signs};
 use glam::vec3;
 
+pub mod dogs;
+
 #[derive(Clone, Copy)]
 pub struct Scene {
     pub name: &'static str,

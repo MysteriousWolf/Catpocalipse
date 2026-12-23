@@ -9,10 +9,13 @@ pub mod asset;
 #[cfg(feature = "bake")]
 pub mod bake;
 pub mod demo;
+pub mod dog;
 pub mod math;
 pub mod muscles;
+pub mod plan;
 pub mod rig;
 pub mod shape;
+pub use dog::{DogShape, DogSigns};
 pub use rig::{CatRig, Footfall};
 pub use shape::Shape;
 

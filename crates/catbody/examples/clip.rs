@@ -3,10 +3,10 @@
 //!     cargo run --release -p catbody --example clip -- walktogallop --view side --out walk.mp4
 //!
 //! Options: --view side|left|front|back|quarter|frontside  --from S  --dur S  --hz FRAMES_PER_SECOND
-//! --age 0..1  --build -1..1  --zoom Z  --height M (what the camera looks at)  --skeleton
+//! --dog terrier|mongrel|guard|SEED  --age 0..1  --build -1..1  --zoom Z  --height M (what the camera looks at)  --skeleton
 //! --slow N (times slower)  --frames DIR (also keep the frames as PNG)  --out FILE
 mod draw;
-use catbody::{CatRig, Shape, demo};
+use catbody::Shape;
 use draw::*;
 use glam::{Quat, Vec3, vec3};
 use std::io::Write;
@@ -18,10 +18,10 @@ const W: usize = 1280; const H: usize = 720; /// Samples per pixel, each way.
 const S: usize = 2;
 
 fn main() {
-    let name = std::env::args().nth(1).expect("which scene? see src/demo.rs"); let sc = demo::scene(&name).unwrap_or_else(|| panic!("no scene {name}"));
-    let shape = Shape { age: num("--age", 1.0), build: num("--build", 0.0) }; let body = Body::load(shape, std::env::args().any(|a| a == "--skeleton"));
-    let new = |seed| { let mut r = CatRig::new(shape, seed); r.scale = shape.size(); r };
-    let (mut rig, friend) = (new(7), demo::friend(&name)); let mut other = friend.map(|_| new(11));
+    let name = std::env::args().nth(1).expect("which scene? see src/demo.rs"); let kind = arg("--dog").map(|n| dog(&n)); let sc = Take::find(&name, kind.is_some());
+    let shape = Shape { age: num("--age", 1.0), build: num("--build", 0.0) }; let body = Body::load(&new_rig(kind, shape, 7), std::env::args().any(|a| a == "--skeleton"));
+    let new = |seed| new_rig(kind, shape, seed);
+    let (mut rig, friend) = (new(7), sc.friend); let mut other = friend.map(|_| new(11));
     let hz = num("--hz", 60.0); let dt = 1.0 / hz / num("--slow", 1.0); let (from, dur) = (num("--from", sc.warm), num("--dur", sc.dur));
     let out = arg("--out").unwrap_or(format!("{name}.mp4")); let keep = arg("--frames"); if let Some(d) = &keep { std::fs::create_dir_all(d).unwrap(); }
     let mut ff = Command::new("ffmpeg").args(["-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{W}x{H}"), "-r", &hz.to_string(), "-i", "-", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", &out]).stdin(Stdio::piped()).spawn().expect("ffmpeg is needed");
@@ -31,7 +31,7 @@ fn main() {
     let mut img = Img { w: W * S, px: vec![[0.0; 3]; W * H * S * S], z: vec![0.0; W * H * S * S] };
     let (mut at, mut n, last) = (None::<Vec3>, 0u32, ((from + dur) / dt) as u32);
     while n < last {
-        let t = n as f32 * dt; rig.update(&(sc.pose)(t), dt, &sc.ground); if let (Some(o), Some(f)) = (&mut other, friend) { o.update(&f(t), dt, &sc.ground); }
+        let t = n as f32 * dt; sc.play(&mut rig, t, dt); if let (Some(o), Some(f)) = (&mut other, friend) { o.update(&f(t), dt, &sc.ground); }
         n += 1;
         // The camera keeps pace with the cat along the ground and follows heights slowly.
         let goal = rig.pos + rig.rot * vec3(0.0, 0.0, if other.is_some() { 0.10 } else { -0.03 }) * rig.scale; let a = at.get_or_insert(goal);

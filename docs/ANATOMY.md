@@ -1,6 +1,6 @@
 # Anatomy, movement and fur: what is based on what
 
-The cat lives in `crates/catbody`: skeleton, muscles, baked body, animator. The fur is drawn by `crates/catfur`.
+The cat and the dogs live in `crates/catbody`: skeleton, muscles, baked body, animator. Dogs have [their own part](#dogs) below. The fur is drawn by `crates/catfur`.
 
 ## Published, and read for this version
 
@@ -75,8 +75,47 @@ Bones keep their length to within 3 mm and no paw joint goes below the ground. T
 
 **Not tested:** whether it matches filmed cats. The movement was judged by eye from film strips.
 
+## Dogs
+
+A dog uses the same joint numbers and the same animator as the cat. Its bone lengths, muscles, skin, skull, teeth, ears, paws and habits are its own (`src/dog.rs`, `src/bake/dog.rs`, `src/plan.rs`).
+
+### Read for the dogs
+
+According to PubMed. "Full text" or "abstract" says how much was read.
+
+| Used for | What it says | Source |
+|---|---|---|
+| Small dogs shake faster than big ones | Over 33 wet mammals, five dog breeds among them, shaking frequency falls with body mass to the power 0.22. Loose skin whips round and helps | Dickerson et al. 2012, abstract, [10.1098/rsif.2012.0429](https://doi.org/10.1098/rsif.2012.0429) |
+| When a dog play-bows | Mostly after a pause in play, to start it again | Byosiere et al. 2016, abstract, [10.1016/j.beproc.2016.02.007](https://doi.org/10.1016/j.beproc.2016.02.007) |
+| `wag_side`; low wag when submissive | Wags lean right for things a dog likes and left for things it backs away from. A low wag appeases. Systematic measurements of wagging are missing | Leonetti et al. 2024, full text, [10.1098/rsbl.2023.0407](https://doi.org/10.1098/rsbl.2023.0407) |
+| Other dogs notice the side | Dogs seeing a left-leaning wag are more anxious | Siniscalchi et al. 2013, abstract, [10.1016/j.cub.2013.09.027](https://doi.org/10.1016/j.cub.2013.09.027) |
+| Trot | Beagles of about 15 kg trot at 1.4 m/s; diagonal legs land together | Goldner et al. 2018, full text, [10.1186/s12917-018-1484-2](https://doi.org/10.1186/s12917-018-1484-2) |
+| Knee folds most when sitting | Largest kneecap flexion was 92° in the sit, against 6 to 51° in the trot | Moore et al. 2016, abstract, [10.1186/s12917-016-0889-z](https://doi.org/10.1186/s12917-016-0889-z) |
+| Straight, strut-like forelegs | In greyhounds muscles keep shoulder and elbow from folding, so the leg works as a strut | Williams et al. 2008, abstract, [10.1111/j.1469-7580.2008.00962.x](https://doi.org/10.1111/j.1469-7580.2008.00962.x) |
+| Skulls differ a lot | 643 dog and wolf skulls; much of the variety is already there in early Holocene dogs | Evin et al. 2025, abstract, [10.1126/science.adt0995](https://doi.org/10.1126/science.adt0995) |
+
+### Estimated for the dogs
+
+- **All joint positions, bone lengths, muscle sizes and skull and ear shapes.** No table of dog bones was available. The three dogs are types, not breeds.
+- **How often a tail wags and how often a wet dog shakes**, in beats a second. Only the trend with size comes from a paper.
+- **How much stiffer the back is than a cat's**, and all heights and angles of sitting, lying, bowing, cowering, sniffing and rearing up.
+- **Bark, growl, whine, panting and the bite lunge**: timing and body movement were set by eye.
+- **Puppies** are the same mesh with other proportions; `age` is a slider, not weeks.
+
+### Shape
+
+`DogShape { age, build, leg, muzzle, skull, ears, ear_size, tail, curl, height }` bends one baked mesh (`assets/dog.bin`, 464 KiB) while the game runs. `terrier()` stands about 0.3 m at the shoulder blade, `mongrel()` 0.5 m, `guard()` 0.6 m; `from_seed` mixes others.
+
+### Checked by tests
+
+`tests/dogs.rs` plays 31 scenes with the three dogs at 60, 90 and 144 frames a second and with a puppy at 60, and nine mixed dogs at 15, 24 and 30. A standing paw slips at most 7 mm in the trot, 8 mm in fast scenes and 6 mm otherwise, in body millimetres (a dog 0.5 m tall is 1.74 times that). The limits are looser than the cat's for dropping into a play bow, for puppies, and for the terrier on 16 cm stairs, which reach to its elbow. Every signal is played on every posture and must show, stay smooth and wear off.
+
+**Not tested:** whether it matches filmed dogs. That was judged by eye from film strips.
+
 ## Looking at it
 
 `cargo run --release -p catbody --example strip -- walk,gallop --view side,front --skeleton --out strip.png`. The scenes are in `src/demo.rs`, the options at the top of `examples/strip.rs`.
 
 `cargo run --release -p catbody --example clip -- hunt --view side --out hunt.mp4` makes a 1280 x 720 film of a scene (needs ffmpeg). Add `--frames DIR` to keep the single frames, `--slow 4` for slow motion.
+
+For dogs add `--dog terrier`, `mongrel`, `guard` or a number as seed; their scenes are in `src/demo/dogs.rs`.

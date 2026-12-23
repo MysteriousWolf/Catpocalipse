@@ -70,39 +70,58 @@ fn divide(p: &[Vec3], w: &[f32]) -> Vec<Vec3> {
     out
 }
 
-pub static BONES: LazyLock<Vec<Bone>> = LazyLock::new(|| {
+/// Joint positions of one species, from which `lay` builds the skeleton. Every species here has the
+/// same bones under the same numbers, so one animator moves them all.
+pub(crate) struct Joints<'a> {
+    /// Lumbosacral joint to the atlas, through points on the way; tail root to tip.
+    pub spine: &'a [Vec3], pub tail: &'a [Vec3],
+    pub fore: [Vec3; 6], pub hind: [Vec3; 5],
+    /// Head-local points to body space, given the atlanto-occipital joint.
+    pub head: &'a dyn Fn(Vec3, f32, f32, f32) -> Vec3,
+    /// Tip of the skull, both ends of the jaw, both ends of the left ear.
+    pub skull: [f32; 3], pub jaw: [[f32; 3]; 2], pub ear: [[f32; 3]; 2],
+    pub pouch: [Vec3; 2], pub soft: [Vec3; 2], pub soft_on: usize, pub soft_name: &'a str,
+}
+pub(crate) fn lay(j: &Joints) -> Vec<Bone> {
     let mut b: Vec<Bone> = Vec::new();
     let mut add = |name: String, parent: Option<usize>, head: Vec3, tail: Vec3| { b.push(Bone { name, parent, head, tail }); b.len() - 1 };
-    let v = |y, z| vec3(0.0, y, z);
     // The pelvis is the root. The presacral column runs forward from the lumbosacral joint.
-    let mut prev = add("sacrum".into(), None, v(0.241, -0.118), v(0.230, -0.156));
-    let path = [v(0.241, -0.118), v(0.2485, -0.06), v(0.2475, 0.0), v(0.238, 0.06), v(0.226, 0.105), v(0.219, 0.130), v(0.231, 0.147), v(0.251, 0.161), v(0.266, 0.171)];
+    let mut prev = add("sacrum".into(), None, j.spine[0], j.tail[0]);
     let len = [15.0, 19.0, 19.0, 18.5, 17.5, 16.5, 15.5, 14.5, 13.5, 12.0, 10.5, 10.0, 9.5, 9.5, 9.5, 9.5, 9.5, 9.5, 9.5, 10.0, 9.5, 10.0, 11.0, 11.5, 12.0, 17.0, 8.0];
-    let col = divide(&path, &len);
+    let col = divide(j.spine, &len);
     let names = (1..=7).rev().map(|i| format!("L{i}")).chain((1..=13).rev().map(|i| format!("T{i}"))).chain((1..=7).rev().map(|i| format!("C{i}")));
     for (i, n) in names.enumerate() { prev = add(n, Some(prev), col[i], col[i + 1]); }
-    let h = |x, y, z| head_mm_at(col[27], x, y, z);
-    add("skull".into(), Some(prev), h(0.0, 0.0, 0.0), h(0.0, 3.0, 82.0));
-    add("mandible".into(), Some(SKULL), h(0.0, -7.0, 20.0), h(0.0, -16.0, 70.0));
-    for (s, n) in SIDES { add(format!("ear{n}"), Some(SKULL), h(s * 21.0, 25.0, 16.0), h(s * 32.0, 62.0, 16.0)); }
-    let tail = [v(0.230, -0.156), v(0.222, -0.2), v(0.213, -0.28), v(0.208, -0.36), v(0.202, -0.435)];
+    let h = |[x, y, z]: [f32; 3]| (j.head)(col[27], x, y, z);
+    add("skull".into(), Some(prev), h([0.0; 3]), h(j.skull));
+    add("mandible".into(), Some(SKULL), h(j.jaw[0]), h(j.jaw[1]));
+    for (s, n) in SIDES { let e = j.ear.map(|[x, y, z]| h([s * x, y, z])); add(format!("ear{n}"), Some(SKULL), e[0], e[1]); }
     let cd: Vec<f32> = (0..CAUDAL).map(|i| { let f = i as f32; if i < 4 { 9.0 + f * 1.5 } else if i < 9 { 15.0 } else { 15.0 - (f - 9.0) * 0.45 } }).collect();
-    let tp = divide(&tail, &cd);
+    let tp = divide(j.tail, &cd);
     prev = SACRUM;
     for i in 0..CAUDAL { prev = add(format!("Cd{}", i + 1), Some(prev), tp[i], tp[i + 1]); }
     for (s, n) in SIDES {
         // The shoulder blade has no joint with the trunk: it hangs in muscle, so it both turns and slides.
-        let fore = [("scapula", vec3(0.0195, 0.246, 0.090)), ("humerus", vec3(0.04, 0.207, 0.134)), ("radius", vec3(0.041, 0.14, 0.069)), ("carpus", vec3(0.034, 0.043, 0.079)), ("manus", vec3(0.034, 0.01, 0.094)), ("", vec3(0.034, 0.006, 0.116))];
-        let hind = [("femur", vec3(0.029, 0.216, -0.143)), ("tibia", vec3(0.043, 0.1322, -0.0884)), ("tarsus", vec3(0.035, 0.067, -0.172)), ("pes", vec3(0.034, 0.01, -0.15)), ("", vec3(0.034, 0.006, -0.126))];
-        for (chain, root) in [(&fore[..], CHEST), (&hind[..], SACRUM)] {
+        for (names, at, root) in [(&["scapula", "humerus", "radius", "carpus", "manus"][..], &j.fore[..], CHEST), (&["femur", "tibia", "tarsus", "pes"][..], &j.hind[..], SACRUM)] {
             prev = root;
-            for w in chain.windows(2) { let m = vec3(s, 1.0, 1.0); prev = add(format!("{}{n}", w[0].0), Some(prev), w[0].1 * m, w[1].1 * m); }
+            for (name, w) in names.iter().zip(at.windows(2)) { let m = vec3(s, 1.0, 1.0); prev = add(format!("{name}{n}"), Some(prev), w[0] * m, w[1] * m); }
         }
     }
-    add("pouch".into(), Some(4), vec3(0.0, 0.152, -0.055), vec3(0.0, 0.135, -0.055));
-    for (s, n) in SIDES { add(format!("flank{n}"), Some(4), vec3(s * 0.035, 0.185, -0.045), vec3(s * 0.05, 0.18, -0.045)); }
+    add("pouch".into(), Some(4), j.pouch[0], j.pouch[1]);
+    for (s, n) in SIDES { let m = vec3(s, 1.0, 1.0); add(format!("{}{n}", j.soft_name), Some(j.soft_on), j.soft[0] * m, j.soft[1] * m); }
     assert_eq!(b.len(), BONE_COUNT);
     b
+}
+/// The cat.
+pub static BONES: LazyLock<Vec<Bone>> = LazyLock::new(|| {
+    let v = |y, z| vec3(0.0, y, z);
+    lay(&Joints {
+        spine: &[v(0.241, -0.118), v(0.2485, -0.06), v(0.2475, 0.0), v(0.238, 0.06), v(0.226, 0.105), v(0.219, 0.130), v(0.231, 0.147), v(0.251, 0.161), v(0.266, 0.171)],
+        tail: &[v(0.230, -0.156), v(0.222, -0.2), v(0.213, -0.28), v(0.208, -0.36), v(0.202, -0.435)],
+        fore: [vec3(0.0195, 0.246, 0.090), vec3(0.04, 0.207, 0.134), vec3(0.041, 0.14, 0.069), vec3(0.034, 0.043, 0.079), vec3(0.034, 0.01, 0.094), vec3(0.034, 0.006, 0.116)],
+        hind: [vec3(0.029, 0.216, -0.143), vec3(0.043, 0.1322, -0.0884), vec3(0.035, 0.067, -0.172), vec3(0.034, 0.01, -0.15), vec3(0.034, 0.006, -0.126)],
+        head: &head_mm_at, skull: [0.0, 3.0, 82.0], jaw: [[0.0, -7.0, 20.0], [0.0, -16.0, 70.0]], ear: [[21.0, 25.0, 16.0], [32.0, 62.0, 16.0]],
+        pouch: [v(0.152, -0.055), v(0.135, -0.055)], soft: [vec3(0.035, 0.185, -0.045), vec3(0.05, 0.18, -0.045)], soft_on: 4, soft_name: "flank",
+    })
 });
 
 pub const SIDES: [(f32, char); 2] = [(1.0, 'L'), (-1.0, 'R')];

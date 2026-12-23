@@ -1,5 +1,5 @@
 //! A small software rasteriser: draws the cat without a graphics card.
-use catbody::{CatRig, Shape, anatomy::*, asset::{Pack, RigidMesh, SkinMesh}};
+use catbody::{CatPose, CatRig, DogShape, DogSigns, Shape, anatomy::*, asset::{Pack, RigidMesh, SkinMesh}, demo};
 use glam::{Mat3A, Vec3, Vec3A, vec3};
 
 pub struct Img { pub w: usize, pub px: Vec<[f32; 3]>, pub z: Vec<f32> }
@@ -32,14 +32,30 @@ pub const GREY: [f32; 3] = [0.36, 0.38, 0.42];
 /// The meshes, shaped for one age.
 pub struct Body { pub skin: SkinMesh, pub hard: RigidMesh, pub skel: Option<RigidMesh> }
 impl Body {
-    pub fn load(shape: Shape, bones: bool) -> Body {
+    /// The meshes that belong to this animal.
+    pub fn load(rig: &CatRig, bones: bool) -> Body {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/");
         let load = |f: &str| Pack::from_bytes(&std::fs::read(format!("{root}{f}")).expect("run the bake first")).expect("damaged file");
-        let cat = load("cat.bin"); let (mut skin, mut hard) = (cat.skin(0).unwrap(), cat.rigid("hard").unwrap());
-        for p in skin.pos.iter_mut().chain(&mut hard.pos) { *p = shape.morph(*p); }
-        Body { skin, hard, skel: bones.then(|| load("skeleton.bin").rigid("bones").unwrap()) }
+        let cat = load(if rig.is_dog() { "dog.bin" } else { "cat.bin" }); let (mut skin, mut hard) = (cat.skin(0).unwrap(), cat.rigid("hard").unwrap());
+        for p in skin.pos.iter_mut().chain(&mut hard.pos) { *p = rig.morph(*p); }
+        Body { skin, hard, skel: (bones && !rig.is_dog()).then(|| load("skeleton.bin").rigid("bones").unwrap()) }
     }
 }
+
+/// One scene, of cats or dogs, ready to play.
+pub struct Take { pub warm: f32, pub dur: f32, pub ground: fn(f32, f32, f32) -> f32, cat: Option<fn(f32) -> CatPose>, dog: Option<fn(f32) -> (CatPose, DogSigns)>, pub friend: Option<fn(f32) -> CatPose> }
+impl Take {
+    pub fn find(name: &str, dog: bool) -> Take {
+        if dog && let Some(s) = demo::dogs::scene(name) { return Take { warm: s.warm, dur: s.dur, ground: s.ground, cat: None, dog: Some(s.pose), friend: None }; }
+        let s = demo::scene(name).unwrap_or_else(|| panic!("no scene {name}")); Take { warm: s.warm, dur: s.dur, ground: s.ground, cat: Some(s.pose), dog: None, friend: demo::friend(name) }
+    }
+    pub fn play(&self, rig: &mut CatRig, t: f32, dt: f32) {
+        let p = if let Some(f) = self.dog { let (p, d) = f(t); rig.dog = d; p } else { (self.cat.unwrap())(t) }; rig.update(&p, dt, &self.ground);
+    }
+}
+/// A dog by name, or a number for a seed.
+pub fn dog(name: &str) -> DogShape { match name { "terrier" => DogShape::terrier(), "guard" => DogShape::guard(), "mongrel" => DogShape::mongrel(), n => DogShape::from_seed(n.parse().expect("terrier, mongrel, guard or a number")) } }
+pub fn new_rig(dog: Option<DogShape>, shape: Shape, seed: u32) -> CatRig { match dog { Some(d) => CatRig::new_dog(d, seed), None => { let mut r = CatRig::new(shape, seed); r.scale = shape.size(); r } } }
 
 pub fn floor(img: &mut Img, c: &Cam, rig: &CatRig, ground: &dyn Fn(f32, f32, f32) -> f32, wide: f32) {
     let fr = &rig.frame;
@@ -67,7 +83,7 @@ pub fn cat(img: &mut Img, c: &Cam, rig: &CatRig, b: &Body, coat: [f32; 3]) {
         let (mut q, mut n) = (Vec3A::ZERO, Vec3A::ZERO);
         for k in 0..4 { let w = skin.weights[i][k]; if w > 0.0 { let m = &fr.joints[skin.bones[i][k] as usize]; q += m.transform_point3a(p.into()) * w; n += normal(&m.matrix3) * Vec3A::from(n0) * w; } }
         let n = Vec3::from((Mat3A::from_quat(rig.rot) * n).normalize_or_zero());
-        let base = if skin.fur[i][1] > 0.5 { [0.55, 0.30, 0.28] } else { coat };
+        let base = if skin.fur[i][1] > 0.5 { if rig.is_dog() && (skin.pos[i].y < 0.05 || skin.pos[i].z > rig.plan.face.eye[0].z + 0.04) { [0.05, 0.045, 0.05] } else { [0.45, 0.24, 0.22] } } else { coat };
         (fr.root.transform_point3(q.into()), shade(n, base, skin.fur[i][3]))
     }).collect();
     if !ghost { for t in skin.idx.chunks(3) { let t = [t[0] as usize, t[1] as usize, t[2] as usize]; img.tri(c, t.map(|i| v[i].0), t.map(|i| v[i].1), 0.0); } }
@@ -89,21 +105,24 @@ fn face(img: &mut Img, c: &Cam, rig: &CatRig, coat: [f32; 3], shade: &dyn Fn(Vec
     let fr = &rig.frame; let m = fr.root * fr.joints[SKULL]; let size = m.matrix3.x_axis.length();
     let flip = Mat3A::from_quat(rig.rot);
     for (k, s) in [1.0f32, -1.0].into_iter().enumerate() {
-        let r = EYE_R * rig.shape().eye_scale(); let o = eye_centre(s); let ax = eye_axis(s); let x = Vec3::Y.cross(ax).normalize(); let y = ax.cross(x);
+        let (o, ax, r) = rig.eye(k); let x = Vec3::Y.cross(ax).normalize(); let y = ax.cross(x);
         let gaze = (ax + x * fr.gaze.x * 0.5 + y * fr.gaze.y * 0.5).normalize(); let gx = Vec3::Y.cross(gaze).normalize(); let gy = gaze.cross(gx);
         let dir = |lon: f32, lat: f32| x * lon.sin() * lat.cos() + y * lat.sin() + ax * lon.cos() * lat.cos();
-        let mut patch = |lo: f32, hi: f32, n: i32, rad: f32, col: &dyn Fn(Vec3) -> [f32; 3]| { for i in 0..n { for j in 0..n {
-            let p = |i: i32, j: i32| dir((i as f32 / n as f32 - 0.5) * 2.4, lo + (hi - lo) * j as f32 / n as f32);
+        let mut patch = |lo: &dyn Fn(f32) -> f32, hi: &dyn Fn(f32) -> f32, n: i32, rad: f32, col: &dyn Fn(Vec3) -> [f32; 3]| { for i in 0..n { for j in 0..n {
+            let p = |i: i32, j: i32| { let lon = (i as f32 / n as f32 - 0.5) * 2.8; dir(lon, lo(lon) + (hi(lon) - lo(lon)) * j as f32 / n as f32) };
             let q = [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]; let cl = col((q[0] + q[2]).normalize()); let w = q.map(|d| m.transform_point3(o + d * r * rad));
             img.tri(c, [w[0], w[1], w[2]], [cl; 3], 0.0); img.tri(c, [w[0], w[2], w[3]], [cl; 3], 0.0);
         } } };
-        patch(-1.2, 1.2, 40, 0.97, &|d| {
-            let (a, b) = (d.dot(gx), d.dot(gy)); let slit = 0.10 + 0.42 * fr.pupil;
+        patch(&|_| -1.2, &|_| 1.2, 40, 0.97, &|d| {
+            let (a, b) = (d.dot(gx), d.dot(gy)); let slit = 0.10 + 0.42 * fr.pupil; let dog = rig.is_dog();
             let glint = (d - (ax + y * 0.42 - x * 0.25).normalize()).length() < 0.10;
-            if glint { [0.95; 3] } else if (a / slit).hypot(b / 0.60) < 1.0 { [0.01; 3] } else if a.hypot(b) < 0.80 { let t = a.hypot(b); [0.30 + 0.25 * t, 0.42 + 0.05 * t, 0.10] } else { [0.05, 0.04, 0.03] }
+            if glint { [0.95; 3] } else if (a / slit).hypot(b / if dog { slit } else { 0.60 }) < 1.0 { [0.01; 3] } else if dog && a.hypot(b) < 0.80 { [0.13, 0.060, 0.022] } else if a.hypot(b) < 0.80 { let t = a.hypot(b); [0.30 + 0.25 * t, 0.42 + 0.05 * t, 0.10] } else { [0.05, 0.04, 0.03] }
         });
         let lid = fr.lids[k]; let skin = |d: Vec3| shade((flip * fr.joints[SKULL].matrix3 * glam::Vec3A::from(d)).normalize().into(), coat.map(|c| c * 0.85), 0.8);
-        let edge = -0.42 + 1.12 * lid; patch(edge, 1.3, 10, 1.04, &skin); patch(-1.3, -0.42 - 0.25 * lid, 6, 1.03, &skin);
+        // Both lids hang on the corners of the eye and meet a little below its middle.
+        let open = |lon: f32| (1.0 - (lon / 1.25).powi(2)).max(0.0).sqrt();
+        patch(&|lon| -0.30 + 1.05 * lid * open(lon), &|_| 1.35, 14, 1.04, &skin); patch(&|_| -1.35, &|lon| -0.30 - 0.42 * lid * open(lon), 14, 1.035, &skin);
+        if rig.is_dog() { continue; }
         for j in 0..7 {
             let f = j as f32 / 6.0; let root = head_mm(s * (10.0 + 4.5 * (j % 2) as f32), -2.5 - 7.0 * f, 77.0 - 5.0 * (j % 3) as f32); let root = rig.shape().morph(root);
             let swing = fr.whiskers[k] + (f - 0.5) * 0.12; let len = (0.052 + 0.016 * (j % 3) as f32) / size.max(0.3) * size.powf(0.8);
