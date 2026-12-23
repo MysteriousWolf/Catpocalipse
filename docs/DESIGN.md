@@ -72,6 +72,7 @@ The story follows two cats, one male and one female.
 - The main villain is relatable: they could be the hero of another story. But they have one crucial flaw, such as truly believing they are saving the neighbourhood while destroying it.
 - They are not the boss from the opening. They may be someone who looked unimportant there, such as a henchman.
 - Fair clues point to them early on.
+- The plot is a bit convoluted on purpose, with several real twists. The draft is in [STORY.md](STORY.md).
 
 ## How animals talk
 
@@ -101,7 +102,6 @@ Composed live by rules and played by a high-quality synthesiser: rock, synthwave
 ## Open
 
 - How large the city is, and which regions it has beyond the five above.
-- The main villain's plan, and who the villains before them are.
 - The duo's names and looks, and which signature ability each has.
 - What happens to the enemy boss in the opening.
 - Whether people are ever seen.
