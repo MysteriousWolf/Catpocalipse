@@ -21,7 +21,7 @@ pub use catbody::{DogShape, Shape};
 pub use wet::{Region, Wetness};
 
 use bevy::{
-    asset::{RenderAssetUsages, embedded_asset}, camera::{primitives::Aabb, visibility::VisibilitySystems}, image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    asset::{RenderAssetUsages, embedded_asset}, camera::{primitives::Aabb, visibility::{NoAutoAabb, VisibilitySystems}}, image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster, mesh::{Indices, PrimitiveTopology}, platform::collections::HashMap, prelude::*,
     render::{render_resource::{BufferUsages, Extent3d, TextureDimension, TextureFormat}, storage::ShaderBuffer},
     shader::load_shader_library,
@@ -182,7 +182,7 @@ struct Species { mesh: CatMesh, lm: Landmarks, own: Vec<BodyCapsule>, tiers: Has
 impl Species {
     fn load(bin: &[u8], plan: &catbody::plan::Plan, scale: f32) -> Self {
         let mut mesh = CatMesh::from_bin(bin).expect("the baked animals are built into the program");
-        let lm = measure(&mesh, plan, scale); if plan.kind == catbody::plan::Kind::Cat { mesh.thin_ears(&lm); }
+        let lm = measure(&mesh, plan, scale); if plan.kind == catbody::plan::Kind::Cat { mesh.steady_ears(&lm); }
         let own = capsules(&mesh, &lm, plan);
         let top = |f: &dyn Fn(&mesh::Lod) -> u8| mesh.lods.iter().map(f).max().unwrap_or(0) as usize + 1;
         let joints = top(&|l| l.si.iter().flatten().copied().max().unwrap_or(0)).max(plan.bones.len());
@@ -272,6 +272,19 @@ fn setup(mut c: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<A
 
 fn buffer(data: Vec<u8>) -> ShaderBuffer { let mut b = ShaderBuffer::new(data, RenderAssetUsages::RENDER_WORLD); b.buffer_usage = BufferUsages::STORAGE | BufferUsages::COPY_DST; b }
 
+/// Box around the posed animal and its fur, relative to its origin. The GPU moves the vertices, so Bevy cannot know it: the box
+/// of the rest mesh is that of a small animal standing still, and a large dog would vanish while in full view.
+pub(crate) fn bounds(cat: &Cat) -> Aabb {
+    let f = &cat.frame; let scale = f.root.matrix3.x_axis.length(); let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+    for (b, j) in cat.body.plan().bones.iter().zip(&f.joints) {
+        for p in [b.head, b.tail] { let p = Vec3::from(f.root.transform_vector3a(j.transform_point3a(p.into()))); lo = lo.min(p); hi = hi.max(p); }
+    }
+    if lo.x > hi.x { (lo, hi) = (Vec3::splat(-0.5) * scale, Vec3::splat(0.5) * scale); }
+    // Flesh around the bones, then the hair or the whiskers, whichever is longer.
+    let m = Vec3::splat(scale * (0.055 + (0.045 * cat.coat.length).max(0.06)));
+    Aabb::from_min_max(lo - m, hi + m)
+}
+
 fn build_tier(a: &Species, dog: bool, b: &Budget, meshes: &mut Assets<Mesh>, buffers: &mut Assets<ShaderBuffer>) -> TierAssets {
     let t = Tier::build(&a.mesh, b.skin, b.guides, b.strands, &a.lm, !dog);
     let pos: Vec<Vec3> = t.verts[..t.skin as usize].iter().map(|v| v.pos.into()).collect();
@@ -305,6 +318,7 @@ fn update(
     mut c: Commands, time: Res<Time>, set: Res<FurSettings>, a: Option<ResMut<FurAssets>>,
     mut cats: Query<(Entity, &Cat, &mut Transform, Option<&mut CatGfx>, Option<&mut CatDraw>, &mut Snapped)>,
     cams: Query<(&GlobalTransform, &Projection, &Camera), With<Camera3d>>,
+    mut boxes: Query<&mut Aabb, With<NoAutoAabb>>,
     mut meshes: ResMut<Assets<Mesh>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<FurMaterial>>,
 ) {
     let Some(mut a) = a else { return };
@@ -335,9 +349,11 @@ fn update(
         let mut g = Box::new(gpu::pack(cat, &scars.1, &sp.lm, &sp.own, &world, width));
         if b.guides > 0 { g.mode[0] |= FLAG_SIM; }
         let pose = gpu::pose(cat, sp.joints, sp.muscles);
+        let bounds = bounds(cat);
         if let (Some(x), Some(mut d)) = (gfx.as_ref(), draw) && x.level == level && x.quality == q && x.animal == cat.body {
             let t = &sp.tiers[&(q, level)];
             g.count = t.count; d.gpu = g; d.pose = pose;
+            for &p in &x.parts { if let Ok(mut b) = boxes.get_mut(p) { *b = bounds; } }
             continue;
         }
         // First sight of this cat at this level: make its buffers and parts.
@@ -355,10 +371,9 @@ fn update(
         for (p, m) in [(Part::Shell, &t.shells), (Part::Strand, &t.hairs), (Part::Whisker, &t.whiskers), (Part::Hard, &t.hard)] { if let Some(m) = m { list.push((p, m.clone())); } }
         if level < lod::TINY { list.push((Part::Eye, a.eyes.clone())); }
         if level < lod::FAR { list.push((Part::Lid, a.lids.clone())); }
-        let bounds = Aabb { center: Vec3::new(0.0, 0.17, 0.0).into(), half_extents: Vec3::new(0.55, 0.5, 0.55).into() };
         let parts: Vec<Entity> = list.into_iter().map(|(part, m)| {
             let mat = mats.add(FurMaterial { cat: buf.cat.clone(), skin: buf.skin.clone(), strands: t.strands.clone(), noise: a.noise.clone(), key: FurKey { part, segments: b.segments } });
-            let mut n = c.spawn((Mesh3d(m), MeshMaterial3d(mat), bounds, ChildOf(e)));
+            let mut n = c.spawn((Mesh3d(m), MeshMaterial3d(mat), bounds, NoAutoAabb, ChildOf(e)));
             if part != Part::Skin { n.insert(NotShadowCaster); }
             n.id()
         }).collect();

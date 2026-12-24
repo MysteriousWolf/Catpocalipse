@@ -27,7 +27,7 @@ impl CatMesh {
         }
         Ok(Self { lods, hard: Hard { pos: pos("hard.pos")?, nrm: sign("hard.nrm")?, bone: quad("hard.bone")?, idx: idx("hard.idx")? } })
     }
-    pub fn thin_ears(&mut self, lm: &Landmarks) { for l in &mut self.lods { thin_ears(l, lm); } }
+    pub fn steady_ears(&mut self, lm: &Landmarks) { for l in &mut self.lods { steady_ears(l, lm); } }
     /// The bone that moves most of the skin near a point of the rest pose.
     pub fn bone_at(&self, p: Vec3) -> usize {
         let l = &self.lods[1];
@@ -111,10 +111,9 @@ fn whiskers() -> Vec<(Vec3, Vec3, f32, f32)> {
     w
 }
 
-/// The baked ear is up to a centimetre thick. This moves the inside of the cup back until a thin wall is left.
-/// A mesh whose ears are thin already is not changed.
-fn thin_ears(l: &mut Lod, lm: &Landmarks) {
-    const WALL: f32 = 0.0016;
+/// Gives the inside of each ear the bone weights of the wall behind it, or the two would cross when the ear turns.
+/// Moves no vertex.
+fn steady_ears(l: &mut Lod, lm: &Landmarks) {
     let mm = lm.head_scale / 1000.0;
     for s in [1.0f32, -1.0] {
         let facing = vec3(s * 0.42, 0.0, 0.9).normalize();
@@ -129,12 +128,10 @@ fn thin_ears(l: &mut Lod, lm: &Landmarks) {
             if l.fur[i][2] < 128 || !on(p) { continue; }
             let hit = back.iter().filter_map(|t| ray(p, -facing, t)).fold(f32::MAX, f32::min);
             if hit < 0.02 {
-                // Ride with the wall behind, or the two would cross when the ear turns.
                 let at = p - facing * hit;
                 if let Some(&j) = rear.iter().min_by(|&&a, &&b| l.pos[a].distance_squared(at).total_cmp(&l.pos[b].distance_squared(at))) {
                     let w = blend((l.si[i], l.sw[i]), (l.si[j], l.sw[j]), smooth(-0.08, 0.12, along(p))); moved.push((i, w));
                 }
-                if hit > WALL { l.pos[i] = p - facing * (hit - WALL) * smooth(0.02, 0.3, along(p)); }
             }
         }
         for (i, w) in moved { (l.si[i], l.sw[i]) = w; }
@@ -306,7 +303,8 @@ mod tests {
             assert!((240..=262).contains(&sum), "weights {w:?}");
             let g = v.g[0] & 0xffff; assert!(g < t.guides);
             let q = t.verts[(t.skin + g) as usize].pos;
-            assert!(Vec3::from(q).distance(Vec3::from(v.pos)) < 0.05);
+// Bare skin, such as the rims of the eyes, has no hair to guide.
+            if v.fur.to_le_bytes()[0] > 0 { assert!(Vec3::from(q).distance(Vec3::from(v.pos)) < 0.05); }
         }
         // Skin weights of the guides still add up.
         for v in &t.verts[t.skin as usize..(t.skin + t.guides) as usize] { let s: u32 = v.sw.to_le_bytes().iter().map(|&x| x as u32).sum(); assert!((250..=258).contains(&s)); }
@@ -348,5 +346,40 @@ mod tests {
                 assert!(b.head.x.abs() < 1e-4 && (b.head.z - mid.z).abs() < 0.06, "bone {}", c.bone);
             }
         }
+    }
+
+    /// The bake makes the ears thin; here they keep their shape and only follow the bones differently.
+    #[test]
+    fn thin_ears_stay_thin() {
+        let mut m = CatMesh::from_bin(crate::CAT_BIN).unwrap(); let l = crate::landmarks(&m); let once = m.lods[0].pos.clone(); m.steady_ears(&l);
+        let most = once.iter().zip(&m.lods[0].pos).map(|(a, b)| a.distance(*b)).fold(0.0, f32::max);
+        assert!(m.lods[0].pos.iter().all(|p| p.is_finite()) && most < 0.0015, "moved {most}");
+        assert!(m.lods.iter().all(|l| l.sw.iter().all(|w| (250..=260).contains(&w.iter().map(|&x| x as u32).sum::<u32>()))));
+    }
+
+    /// Nothing of a posed animal sticks out of the box that decides whether it is drawn.
+    #[test]
+    fn bounds_hold_every_pose() {
+        use crate::{Body, Cat, DogShape, Shape}; use catbody::{CatRig, demo};
+        let cat = CatMesh::from_bin(crate::CAT_BIN).unwrap(); let dog = CatMesh::from_bin(crate::DOG_BIN).unwrap();
+        let bodies = [Body::Cat(Shape::default()), Body::Cat(Shape { age: 0.0, build: 0.0 }), Body::Dog(DogShape::terrier()), Body::Dog(DogShape::mongrel()), Body::Dog(DogShape::guard())];
+        for body in bodies { for name in ["stand", "gallop", "sit", "sleep", "bow", "rear", "leap", "swipe", "hiss"] {
+            let (mut rig, m) = match body { Body::Cat(s) => { let mut r = CatRig::new(s, 1); r.scale = s.size(); (r, &cat) } Body::Dog(d) => (CatRig::new_dog(d, 1), &dog) };
+            for i in 0..150 {
+                let t = i as f32 / 60.0;
+                if let (true, Some(s)) = (body.is_dog(), demo::dogs::scene(name)) { let (p, d) = (s.pose)(t); rig.dog = d; rig.update(&p, 1.0 / 60.0, &s.ground); }
+                else if let Some(s) = demo::scene(name) { rig.update(&(s.pose)(t), 1.0 / 60.0, &s.ground); } else { break; }
+                if i % 30 != 0 { continue; }
+                let k = Cat { frame: rig.frame.clone(), body, ..Default::default() }; let b = crate::bounds(&k); let l = &m.lods[2];
+                for v in 0..l.pos.len() {
+                    let p = body.morph(l.pos[v]); let mut q = Vec3::ZERO;
+                    for j in 0..4 { q += Vec3::from(k.frame.joints[l.si[v][j] as usize].transform_point3a(p.into())) * (l.sw[v][j] as f32 / 255.0); }
+                    let q = Vec3::from(k.frame.root.transform_vector3a(q.into()));
+                    // Room is left for the hair.
+                    let room = (Vec3::from(b.half_extents) - (q - Vec3::from(b.center)).abs()).min_element();
+                    assert!(room > 0.02 * k.frame.root.matrix3.x_axis.length(), "{body:?} {name} {t}: vertex {v} at {q} leaves {room}");
+                }
+            }
+        } }
     }
 }

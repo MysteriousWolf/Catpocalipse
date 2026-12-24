@@ -30,7 +30,7 @@ fn col(c: LinearRgba, w: f32) -> V { [c.red, c.green, c.blue, w] }
 fn coat(c: &Coat, seed: u32) -> [V; 8] {
     let pattern = match c.pattern { Pattern::Solid => 0.0, Pattern::Mackerel => 1.0, Pattern::Blotched => 2.0, Pattern::Ticked => 3.0, Pattern::Saddle => 4.0, Pattern::Brindle => 5.0, Pattern::Patches => 6.0, Pattern::Sable => 7.0 };
     [col(c.base, pattern), col(c.stripe, c.tabby), col(c.band, c.white), col(c.alt, c.tortie as u32 as f32), col(c.nose, c.point as u32 as f32),
-     col(c.pad, (seed as f32 * 0.618_034).fract()), col(c.iris, c.length), [0.56, 0.54, 0.505, 0.0]]
+     col(c.pad, (seed as f32 * 0.618_034).fract()), col(c.iris, c.length), [0.43, 0.4, 0.355, 0.0]]
 }
 
 /// A capsule that rides on a bone of this cat: rest-pose ends and radii.

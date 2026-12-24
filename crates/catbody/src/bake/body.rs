@@ -172,12 +172,12 @@ fn head(p: &mut Vec<Prim>) {
     for (s, _) in SIDES {
         p.push(ell(h(s * 22.5, 0.0, 32.0), mm(15.5, 16.0, 19.0), 0.012, &sk)); // cheekbone
         p.push(ell(h(s * 20.5, -9.0, 26.0), mm(13.0, 13.0, 17.0), 0.012, &mix("skull", "mandible", 0.72))); // masseter
-        p.push(ell(h(s * 8.2, -4.6, 73.8), mm(10.0, 8.0, 10.2), 0.0035, &sk)); // whisker pad
-        p.push(ell(h(s * 13.0, -3.5, 57.0), mm(8.5, 8.0, 12.0), 0.010, &sk)); // cheek, from the pad to the jaw muscle
-        p.push(ell(h(s * 17.0, 19.0, 48.0), mm(10.5, 4.6, 6.5), 0.008, &sk)); // brow
+        p.push(ell(h(s * 7.4, -4.6, 74.2), mm(8.6, 8.2, 9.8), 0.0032, &sk)); // whisker pad
+        p.push(ell(h(s * 13.0, -1.8, 56.0), mm(8.0, 7.6, 12.0), 0.010, &sk)); // cheek, from the pad to the jaw muscle
+        p.push(ell(h(s * 17.5, 21.0, 46.5), mm(10.5, 4.2, 6.0), 0.008, &sk)); // brow
     }
     p.push(cone(jaw(0.0, -13.0, 30.0), jaw(0.0, -12.6, 66.0), 0.0100, 0.0070, 0.008, &jw));
-    p.push(ell(jaw(0.0, -11.9, 68.0), mm(8.8, 5.6, 6.6), 0.007, &jw)); // chin, tucked in behind the upper lip
+    p.push(ell(jaw(0.0, -11.9, 68.0), mm(7.8, 5.6, 6.6), 0.007, &jw)); // chin, tucked in behind the upper lip
     for (s, n) in SIDES {
         // Pinna: a cone with its hollow carved out.
         let (base, tip) = (h(s * 21.5, 21.0, 15.0), h(s * 33.0, 59.0, 14.0));
@@ -201,10 +201,10 @@ fn head(p: &mut Vec<Prim>) {
         p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.007, sub: false, bone: bf.clone(), d: Arc::new(move |p| shape(p, false, 0.0)) });
         p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.0018, sub: true, bone: bf, d: Arc::new(move |p| shape(p, true, EAR_WALL)) });
         // Eye opening: an almond whose outer corner sits higher than the inner one.
-        let o = raw_eye(s) + eye_axis(s) * 0.0095; let (sn, cs) = (s * 0.2).sin_cos();
+        let o = raw_eye(s) + eye_axis(s) * 0.0095; let (sn, cs) = (s * 0.13).sin_cos();
         p.push(Prim { c: o, r: 0.013, k: 0.0014, sub: true, bone: sk.clone(), d: Arc::new(move |p| {
             let q = p - o; let (u, v) = (q.x * cs + q.y * sn, -q.x * sn + q.y * cs);
-            let a = u / 0.0091; let almond = (if v > 0.0 { 0.0053 } else { 0.0056 }) * (1.0 - 0.5 * a * a);
+            let a = u / 0.0091; let almond = if v > 0.0 { 0.0066 * (1.0 - 0.3 * a * a) } else { 0.0058 * (1.0 - 0.45 * a * a) };
             (vec3(a, v / almond.max(0.002), q.z / 0.013).length() - 1.0) * 0.0068
         }) });
         p.push(ell_dir(h(s * 2.5, 0.8, 87.0), mm(1.25, 0.95, 2.4), 0.0008, &sk, vec3(s * 0.5, -0.1, 1.0)).carve()); // nostril

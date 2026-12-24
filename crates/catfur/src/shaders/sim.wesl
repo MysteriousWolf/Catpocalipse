@@ -84,7 +84,10 @@ fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
     let ruff = smoothstep(42.0, 24.0, hd.z) * smoothstep(-14.0, 2.0, hd.z) * smoothstep(9.0, -4.0, hd.y) * smoothstep(12.0, 22.0, abs(hd.x)) * step(-40.0, hd.y);
     let ear = ear_uv(hd); let tuft = smoothstep(0.4, 0.8, unpack4x8unorm(v.fur).z) * (1.0 - dog) * smoothstep(0.7, 0.3, ear.x) * smoothstep(-0.25, -0.6, ear.y);
     let long = cat.coat.iris.w;
-    let L = unpack4x8unorm(v.fur).x * 0.03 * mix(1.0, long, step(mix(0.12, 0.05, dog), unpack4x8unorm(v.fur).x)) * (1.0 + extra * max(0.0, long - 1.0) * 0.8);
+    var L = unpack4x8unorm(v.fur).x * 0.03 * mix(1.0, long, step(mix(0.12, 0.05, dog), unpack4x8unorm(v.fur).x)) * (1.0 + extra * max(0.0, long - 1.0) * 0.8);
+    // Legs, chest and feet: short, but never bare looking.
+    let below = 1.0 - smoothstep(0.17, 0.19, c.z); L = mix(L, max(L, mix(0.0042, 0.0068, smoothstep(0.02, 0.05, c.y)) * mix(1.0, min(long, 1.0), dog)), below * step(0.03, unpack4x8unorm(v.fur).x));
+    L *= 1.0 - 0.6 * dog * smoothstep(0.3, 0.8, unpack4x8unorm(v.fur).z);
     let f8 = unpack4x8unorm(v.fur); out.fur = pack4x8unorm(vec4(region(c, cat.dense), f8.yzw));
     out.len = L * region(c, cat.trim) * (1.0 + raise * 0.2 + out.fluff * 0.1 + cat.coat.white.w * 0.3) * cat.origin.w;
     // The rough coat: eyebrows, beard, and a shaggy outline.

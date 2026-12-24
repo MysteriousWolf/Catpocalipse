@@ -43,6 +43,8 @@ For most of these only the abstract was read.
 - **The pantograph rule** (thigh roughly parallel to the long foot bones) is a common simplification of the hind limb, not something measured here.
 - **Muscle sizes, spring stiffness, damping, angle limits, stance share and stride length by speed** were tuned by eye and by the tests.
 - **Kitten proportions** (head, eyes, leg and tail length by age) were tuned by eye. `age` is a slider from 0 to 1, not a number of weeks.
+- **Face** (chin, whisker pads, brow, eye openings) and **ear thickness**, about 2.5 mm in the middle of the hollow, were set by eye. No measured cat faces or ears were used.
+- **How evenly the nape shares the neck's bend** was tuned by the test for stretched skin.
 - **8.2 m/s sprint** is a game speed, beyond the speeds in the papers above.
 
 ## How it is built
@@ -56,7 +58,10 @@ For most of these only the abstract was read.
 7. **Flesh.** Each muscle thickens as it shortens, so that its volume stays roughly the same, tightens when its leg carries weight, and swings a little after a jolt. The belly pouch and flanks hang on springs.
 8. **Growing up.** `Shape { age, build }` scales the bones of the one baked mesh while the game runs. `Shape::morph` adds the larger eyes and shorter muzzle.
 9. **Signs of feeling.** `CatPose.signs` holds kneading, slow blink, whiskers, a held-in laugh, ear flick, ears back, looking away, looking at the floor, held breath, head bump, licking and leaning. Each is a level that can be switched like a lamp; the animator eases it in and out on top of any posture. Whiskers and tongue come out as `CatFrame.whiskers` and `CatFrame.tongue`, for the renderer to draw.
-10. **Fur and coats.** Described in `crates/catfur`.
+10. **Mouth.** The jaw is modelled open, so that lips and teeth are separate, and closed while the game runs. `CatRig` works out the closing angle from `plan::Face.lip`, the point where the lips meet, for each age and muzzle. Teeth are hidden in a relaxed mouth.
+11. **Nape.** With the head down, the skin from between the shoulder blades to the skull shares the bend of eleven bones (`nape` in `src/bake/body.rs`). Skin that followed the lowest neck joints alone was pulled up into a jagged crest.
+12. **Ears and eyes.** The hollow of the cat's ear is thinned after meshing by measuring the wall behind each point. `CatFrame.lids` is 0 shut, 1 open with a flat upper lid, and above 1 round: calm cats rest at 1.35, kittens at 1.6. Anger, hissing, a hit and, partly, crouching bring it down towards 1, which reads as a glare. Dogs stay at 1.
+13. **Fur and coats.** Described in `crates/catfur`.
 
 ## Checked by tests
 
@@ -70,6 +75,8 @@ For most of these only the abstract was read.
 
 At 144 frames a second paws slip up to 5.5 mm. One foreleg joint reaches 169 rad/s for a single frame on the stairs.
 Every sign is also played on every posture, alone and all together: it must show, stay smooth, and wear off.
+
+`tests/skin.rs` looks at the baked skin itself. Cats and dogs of many ages and shapes show no tooth in a relaxed mouth, seen from 21 directions, while a growl or a hiss bares them. In scenes with the head down, at most 4,000 mm² of a cat's neck skin and 500 mm² of a dog's is drawn out to three times its length. The middle value of the ear wall is between 1.4 and 3.2 mm.
 
 Bones keep their length to within 3 mm and no paw joint goes below the ground. The adult is held to these limits at 60, 90 and 144 frames a second, and everything stays bounded from 15 to 144 and with uneven frames.
 
@@ -104,7 +111,7 @@ According to PubMed. "Full text" or "abstract" says how much was read.
 
 ### Shape
 
-`DogShape { age, build, leg, muzzle, skull, ears, ear_size, tail, curl, height }` bends one baked mesh (`assets/dog.bin`, 464 KiB) while the game runs. `terrier()` stands about 0.3 m at the shoulder blade, `mongrel()` 0.5 m, `guard()` 0.6 m; `from_seed` mixes others.
+`DogShape { age, build, leg, muzzle, skull, ears, ear_size, tail, curl, height }` bends one baked mesh (`assets/dog.bin`, 461 KiB) while the game runs. `terrier()` stands about 0.3 m at the shoulder blade, `mongrel()` 0.5 m, `guard()` 0.6 m; `from_seed` mixes others.
 
 ### Checked by tests
 

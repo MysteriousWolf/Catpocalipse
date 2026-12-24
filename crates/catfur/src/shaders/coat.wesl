@@ -26,8 +26,20 @@ fn nose(d: vec3<f32>) -> vec3<f32> {
     return vec3(leather, max(hole * leather, groove * 0.75), smoothstep(74.0, 75.0, m.z) * smoothstep(-7.0, -6.0, m.y)) * step(70.0, m.z);
 }
 
-/// Hair gathers in small tufts at every length: 0 in the gaps, 1 on the crest. This is what still says fur when single hairs are too small to see.
-fn tuft(at: vec3<f32>) -> f32 { let p = at * vec3(1.0, 0.8, 0.42); return smoothstep(0.08, 0.62, textureSampleLevel(noise_t, noise_s, p * 41.0, 0.0).r) * 0.65 + textureSampleLevel(noise_t, noise_s, p * 23.0, 0.0).a * 0.25 + 0.1; }
+/// How much the coat lies down rather than back: legs, chest and throat.
+fn lies_down(c: vec3<f32>) -> f32 { return max(smoothstep(0.15, 0.12, c.y), smoothstep(0.095, 0.125, c.z) * smoothstep(0.225, 0.19, c.y)) * (1.0 - smoothstep(0.17, 0.19, c.z)); }
+/// Hair gathers in locks: 0 in the gaps, 1 on the crest. Long along the hair, narrow across it; a lock on the short coat of
+/// feet and face is smaller. There is no slower variation in it, which would read as stains.
+fn tuft(at: vec3<f32>) -> f32 {
+    let c = canon(at, cat.body); let head = smoothstep(0.17, 0.2, c.z); let dog = cat.dense[1].z;
+    let k = mix(43.0, 74.0, max(smoothstep(0.05, 0.02, c.y), head)) * clamp(cat.origin.w, 1.0, 2.2);      // a big dog has more locks, not bigger ones
+    let d = lies_down(c); var t = 0.0;
+    // Two fixed directions blended: a direction that turned with the body would shear the pattern.
+    if (d < 0.99) { t += (1.0 - d) * textureSampleLevel(noise_t, noise_s, at * vec3(1.0, 0.85, 0.15) * k, 0.0).r; }
+    if (d > 0.01) { t += d * textureSampleLevel(noise_t, noise_s, at * vec3(1.0, 0.15, 0.85) * k, 0.0).r; }
+    // Seen along the hair, as on a face, locks are only dots; and a dog's short coat lies closer.
+    return mix(0.55, smoothstep(0.02, 0.6, t), 1.0 - 0.6 * max(head, dog));
+}
 
 struct Paint {
     under: vec3<f32>,   // near the skin
@@ -38,6 +50,17 @@ struct Paint {
 
 fn bars(x: f32, w: f32) -> f32 { let f = abs(fract(x) - 0.5) * 2.0; return smoothstep(w, w + 0.32, 1.0 - f); }
 
+/// Stripes of which no two are alike. `u` counts them, `v` runs along them in metres. Each has its own width, wavers, thins out
+/// and breaks; every other one is short. x: darkness.
+fn stripes(u: f32, v: f32, reach: f32, salt: f32) -> f32 {
+    let k = floor(u + 0.5); let r = fract(sin(vec3(k, k + 17.0, k + 41.0) * 12.9898 + salt * 7.31) * 43758.547);
+    let f = abs(u - k + (low(vec3(k * 0.37 + salt, v * 5.0, 0.3)) - 0.5) * 0.3);
+    let gap = low(vec3(k * 0.53 + 0.2, v * 9.0, salt + 0.7)) + (r.y - 0.5) * 0.2;
+    let end = reach * mix(0.35, 1.0, r.z); let taper = 1.0 - 0.6 * smoothstep(0.0, end, v);
+    let w = mix(0.13, 0.25, r.x) * taper;
+    return smoothstep(w + 0.13, w - 0.07, f) * smoothstep(0.3, 0.46, gap) * smoothstep(end, end * 0.7, v);
+}
+
 fn low(p: vec3<f32>) -> f32 { return textureSampleLevel(noise_t, noise_s, p, 0.0).a; }
 
 /// Dogs: saddle, brindle, patches and sable, with an optional black mask.
@@ -47,15 +70,15 @@ fn paint_dog(rest: vec3<f32>) -> Paint {
     let n1 = low(p * 2.1 + sd) - 0.5; let n2 = low(p * 6.3 + sd.zxy) - 0.5; let n3 = low(p * 71.0) - 0.5;
     let kind = cat.coat.base.w; let white = cat.coat.band.w;
     let head = smoothstep(0.165, 0.195, p.z); let tail = 1.0 - smoothstep(-0.19, -0.165, p.z); let legs = (1.0 - smoothstep(0.1, 0.14, p.y)) * (1.0 - head) * (1.0 - tail);
-    let base = cat.coat.base.rgb; let dark = cat.coat.stripe.rgb; let tan = cat.coat.band.rgb; let mottled = 1.0 + n1 * 0.3 + n2 * 0.18 + n3 * 0.05;
+    let base = cat.coat.base.rgb; let dark = cat.coat.stripe.rgb; let tan = cat.coat.band.rgb; let mottled = mix(0.9, 1.06, smoothstep(0.24, 0.16, p.y)) + n1 * 0.08;
     var st = 0.0; var pale = 0.0;
     // Where a dog is pale: muzzle side, spots over the eyes, throat, chest, inside and lower legs, under the tail.
     let brow = smoothstep(0.0062, 0.0036, length(vec3(abs(d.x) - 0.0125, d.y - 0.0275, (d.z - 0.052) * 0.6)));
     let under = head * max(brow, smoothstep(0.009, 0.002, d.y + n2 * 0.006) * smoothstep(0.005, 0.03, d.z)) + (1.0 - head) * (1.0 - tail) * smoothstep(0.155, 0.125, p.y + n1 * 0.05 - smoothstep(0.09, 0.13, p.z) * 0.02);
     if (kind > 3.5 && kind < 4.5) { st = clamp(1.0 - under * 1.15, 0.0, 1.0); }
     else if (kind > 4.5 && kind < 5.5) { // Thin broken streaks that run down the ribs, not closed rings.
-        let streak = low(vec3(q.x * 9.0, q.y * 4.5, q.z * 34.0) + sd); let gaps = low(p * 13.0 + sd.yzx);
-        st = clamp(smoothstep(0.47, 0.6, streak + n3 * 0.14 + (gaps - 0.5) * 0.35) * 0.8 + 0.12, 0.0, 1.0) * mix(0.35, 1.0, smoothstep(0.04, 0.12, p.y)); pale = under * 0.3; }
+        let wz = q.z + n2 * 0.022 + q.y * 0.25; let streak = low(vec3(q.x * 7.0, q.y * 6.0, wz * 37.0) + sd) * 0.6 + low(vec3(q.x * 11.0, q.y * 9.0, wz * 53.0) + sd.zxy) * 0.4; let gaps = low(p * vec3(9.0, 9.0, 15.0) + sd.yzx);
+        st = clamp(smoothstep(0.42, 0.68, streak + n3 * 0.2 + (gaps - 0.5) * 0.75) * 0.5 + 0.16, 0.0, 1.0) * mix(0.35, 1.0, smoothstep(0.04, 0.12, p.y)); pale = under * 0.3; }
     else if (kind > 6.5) { st = smoothstep(0.19, 0.235, p.y + n2 * 0.03) * 0.75 * (1.0 - head) + tail * 0.5; pale = under * 0.7; }
     else { pale = under * 0.25; }
     let mask = select(0.0, head * max(smoothstep(0.056, 0.07, d.z + n2 * 0.01), smoothstep(0.022, 0.017, eye_dist(d, cat.face, cat.body)) * 0.8), cat.coat.nose.w > 0.5);
@@ -67,7 +90,7 @@ fn paint_dog(rest: vec3<f32>) -> Paint {
     o.under = mix(o.under, mix(dark, base, 0.25), st); o.band = mix(o.band, dark * 1.15, st); o.tip = mix(o.tip, dark, st);
     var hgt = mix(p.y / 0.235, 0.85 + d.y * 9.0 + abs(d.x) * 11.0 - smoothstep(0.055, 0.09, d.z) * 0.35, head); hgt = mix(hgt, 0.95 + (-p.z - 0.17) * -2.4, tail);
     hgt -= 0.35 * smoothstep(0.09, 0.15, p.z) * (1.0 - head) * smoothstep(0.235, 0.18, p.y);
-    o.white = select(smoothstep(0.05, -0.05, hgt + n3 * 0.1 + n1 * 0.4 - white * 1.12 + 0.03), 0.0, white < 0.02);
+    o.white = select(smoothstep(0.085, -0.085, hgt + n3 * 0.2 + n1 * 0.4 - white * 1.12 + 0.03), 0.0, white < 0.02);
     if (kind > 5.5 && kind < 6.5) { o.white = max(o.white * 0.0, 1.0 - smoothstep(-0.02, 0.03, n1 + n2 * 0.25 + head * 0.22 * smoothstep(0.004, 0.014, abs(d.x)) - white * 0.25 + 0.06)); }
     let w = cat.coat.white.rgb;
     o.under = mix(o.under, w * 0.93, o.white); o.band = mix(o.band, w, o.white); o.tip = mix(o.tip, w, o.white);
@@ -86,12 +109,12 @@ fn paint(rest: vec3<f32>) -> Paint {
     let body = (1.0 - head) * (1.0 - tail) * (1.0 - legs);
     var st = 0.0;
     if (pattern > 0.5 && pattern < 2.5) {
-        if (pattern < 1.5) { st = bars(q.z * 33.0 + n1 * 4.4 + q.y * 6.0 + n2 * 1.6, 0.5 + n2 * 0.3) * smoothstep(0.13, 0.165, q.y + n2 * 0.05) * (1.0 - 0.7 * smoothstep(0.075, 0.12, q.z) * smoothstep(0.235, 0.19, q.y)); }
+        if (pattern < 1.5) { st = stripes(q.z * 44.0 + q.y * 7.0 + n1 * 1.1 + seed, 0.232 - q.y, 0.105, side * 0.21 + seed) * (1.0 - 0.6 * smoothstep(0.07, 0.11, q.z)) * 0.9; }
         else { let r = length((q.zy - vec2(-0.045, 0.178)) * vec2(1.0, 1.55)) + n1 * 0.052; st = bars(r * 21.0 + 0.35 + n2 * 0.5, 0.42) * smoothstep(0.12, 0.15, q.y); }
         st *= body;
-        st = max(st, body * smoothstep(0.0135, 0.006, q.x + n2 * 0.008) * smoothstep(0.2, 0.215, p.y));
+        st = max(st, body * smoothstep(0.0085, 0.003, q.x + n3 * 0.004 + n2 * 0.003) * smoothstep(0.205, 0.22, p.y) * 0.9);
     }
-    st = max(st, legs * bars(p.y * 52.0 + n1 * 2.6 + p.z * 8.0, 0.6) * 0.8 * smoothstep(0.022, 0.04, p.y));
+    st = max(st, legs * stripes(p.y * 50.0 + p.z * 9.0 + n1 * 1.2, q.x * 0.6, 0.06, side * 0.4 + sign(p.z) * 0.3 + seed) * 0.8 * smoothstep(0.022, 0.04, p.y));
     st = max(st, tail * (bars(p.z * 26.0 + n1 * 0.7, 0.42) * 0.92 + smoothstep(-0.405, -0.42, p.z)));
     // Face: brow M, the line from the outer corner of the eye, cheek stripe.
     var hd = head_local(rest, cat.body, cat.face.w); let ed = eye_dist(hd, cat.face, cat.body); hd.z = long_z(hd.z); let hx = abs(hd.x);
@@ -102,17 +125,18 @@ fn paint(rest: vec3<f32>) -> Paint {
     st = max(st, head * face);
     st *= mix(1.0, 0.35, step(2.5, pattern) * body);
     let throat = smoothstep(0.085, 0.125, q.z) * smoothstep(0.235, 0.18, q.y) * (1.0 - legs) * (1.0 - tail);
-    let vent = clamp(smoothstep(0.02, -0.02, q.y - 0.137 + n1 * 0.03) * body + throat * 0.55 * (1.0 - head) + legs * smoothstep(0.02, 0.0, q.x - 0.028) * 0.5 + head * smoothstep(-0.004, -0.013, hd.y) * 0.55 + head * smoothstep(0.054, 0.066, hd.z) * smoothstep(0.004, -0.004, hd.y) * 0.8, 0.0, 1.0);
+    let vent = clamp(smoothstep(0.02, -0.02, q.y - 0.137 + n1 * 0.03) * body + throat * 0.55 * (1.0 - head) + legs * smoothstep(0.02, 0.0, q.x - 0.028) * 0.5 + head * smoothstep(-0.004, -0.013, hd.y) * 0.9 + head * smoothstep(0.054, 0.066, hd.z) * smoothstep(0.004, -0.004, hd.y) * 0.8, 0.0, 1.0);
     let base = cat.coat.base.rgb; let stripe = cat.coat.stripe.rgb; let band = cat.coat.band.rgb;
-    let mottled = 1.0 + (n1 * 0.35 + n2 * 0.2);
+    // Darker along the back, lighter down the flank.
+    let mottled = mix(0.86, 1.08, smoothstep(0.235, 0.16, p.y) * (1.0 - head) + 0.5 * head) + n1 * 0.08;
     // The mask of a tabby is as dark as its back; only lips, chin and spectacles are pale.
     let ticked = 1.0 - 0.3 * head * tabby * (1.0 - vent);
     var o: Paint;
     o.under = mix(base * 0.8, base * 0.72, tabby);
     o.band = mix(base, band, tabby) * mottled * ticked;
-    o.tip = mix(base * 1.08, mix(base, stripe, 0.45), tabby) * mottled * ticked;
-    let pale = clamp(vent * 0.75 + smoothstep(0.018, 0.0165, ed) * head * 0.45, 0.0, 1.0) * max(tabby, 0.12);
-    o.band = mix(o.band, band * 1.2, pale); o.tip = mix(o.tip, band * 1.12, pale); o.under = mix(o.under, band * 0.85, pale);
+    o.tip = mix(base * 1.08, mix(base, stripe, 0.6), tabby) * mottled * ticked;
+    let pale = clamp(vent * 0.75 + smoothstep(0.0205, 0.017, ed) * head * 0.8, 0.0, 1.0) * max(tabby, 0.12);
+    o.band = mix(o.band, band * 1.35, pale); o.tip = mix(o.tip, band * 1.25, pale); o.under = mix(o.under, band * 0.95, pale);
     let s = clamp(st, 0.0, 1.0) * mix(0.3, 0.95, tabby);
     o.under = mix(o.under, mix(stripe, base, 0.35), s); o.band = mix(o.band, stripe * 1.15, s); o.tip = mix(o.tip, stripe, s);
     if (cat.coat.alt.w > 0.5) {
@@ -127,7 +151,7 @@ fn paint(rest: vec3<f32>) -> Paint {
     var hgt = mix(p.y / 0.235, 0.84 + hd.y * 13.0 + hx * 9.0 - smoothstep(0.05, 0.07, hd.z) * 0.18 - smoothstep(0.007, 0.001, hx - max(0.0, 0.012 - hd.y) * 0.5) * 0.26 * smoothstep(0.03, 0.05, hd.z) * smoothstep(-0.004, 0.002, hd.y), head);
     hgt = mix(hgt, 0.95 + (-p.z - 0.17) * -1.6, tail);
     hgt -= 0.3 * smoothstep(0.09, 0.15, p.z) * (1.0 - head) * smoothstep(0.215, 0.18, p.y);
-    o.white = select(smoothstep(0.05, -0.05, hgt + n3 * 0.12 + n1 * 0.34 * (1.0 - head * 0.75) + n2 * 0.08 * (1.0 - head) - white * 1.12 + 0.03), 0.0, white < 0.02);
+    o.white = select(smoothstep(0.085, -0.085, hgt + n3 * 0.2 + n1 * 0.34 * (1.0 - head * 0.75) + n2 * 0.08 * (1.0 - head) - white * 1.12 + 0.03), 0.0, white < 0.02);
     let w = cat.coat.white.rgb;
     o.under = mix(o.under, w * 0.93, o.white); o.band = mix(o.band, w, o.white); o.tip = mix(o.tip, w, o.white);
     return o;

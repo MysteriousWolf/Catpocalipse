@@ -4,6 +4,7 @@
 //! `--cam x,y,z --at x,y,z --fov 30`  camera; or `--close face|eye|flank|back|ear|paw|tail|nose`
 //! `--coat tabby|blotched|ginger|black|tuxedo|white|grey|tortie|calico|point|long|<seed>`
 //! `--dog terrier|mongrel|guard|<seed>`  a dog, with `--coat terrier|mongrel|guard|tan|black|patches|shepherd`
+//! `--whiskers <radians>`  swings them, forward positive   `--crowd 12 --mix`  cats, kittens and dogs at growing distances
 //! `--pose <name>`  a scene of `catbody::demo`: stand walk trot gallop sit loaf sleep hiss swipe ...
 //! `--shake` `--hackles 0..1 --blink 0..1 --pupil 0..1 --claws 0..1`
 //! `--age 0..1` 0 a kitten, `--build -1..1` lean to heavy
@@ -48,6 +49,18 @@ fn setup(mut c: Commands, a: Res<Args>, view: Res<View>, mut meshes: ResMut<Asse
     if night { c.spawn((PointLight { intensity: 9000.0, range: 6.0, color: Color::srgb(1.0, 0.72, 0.45), shadow_maps_enabled: true, ..default() }, Transform::from_xyz(-0.9, 1.0, 0.9))); }
     c.spawn((Mesh3d(meshes.add(Plane3d::default().mesh().size(60.0, 60.0))), MeshMaterial3d(mats.add(StandardMaterial { base_color: Color::srgb(0.36, 0.34, 0.31), perceptual_roughness: 0.95, ..default() }))));
     if a.has("press") && !a.has("nobar") { c.spawn((Mesh3d(meshes.add(Capsule3d::new(0.012, 0.3))), MeshMaterial3d(mats.add(Color::srgb(0.4, 0.25, 0.15))), Transform::from_translation(BAR).with_rotation(Quat::from_rotation_x(0.5)))); }
+    if a.has("grass") {
+        let blade = meshes.add(Cone::new(1.0, 1.0).mesh().resolution(5)); let mut r = catfur::coat::Rng(5);
+        let green: Vec<_> = [(0.2, 0.27, 0.09), (0.27, 0.31, 0.12), (0.36, 0.33, 0.17)].map(|(x, y, z)| mats.add(StandardMaterial { base_color: Color::srgb(x, y, z), perceptual_roughness: 0.8, ..default() })).into();
+        let mut put = |p: Vec3, q: Vec3, w: f32, k: usize| { c.spawn((Mesh3d(blade.clone()), MeshMaterial3d(green[k % 3].clone()), Transform::from_translation((p + q) * 0.5).with_rotation(Quat::from_rotation_arc(Vec3::Y, (q - p).normalize())).with_scale(Vec3::new(w, (q - p).length(), w * 0.4)))); };
+        for (k, (p, q)) in STEMS.iter().enumerate() { put(*p, *q, 0.0032, k); }
+        for k in 0..900 {
+            let p = Vec3::new(r.f() * 1.6 - 0.8, 0.0, r.f() * 1.8 - 0.9); let h = 0.06 + 0.2 * r.f() * r.f();
+            let q = p + Vec3::new((r.f() - 0.5) * 0.12, h, (r.f() - 0.5) * 0.12);
+            if p.x.abs().min(q.x.abs()) < 0.1 && p.z.abs() < 0.42 || (p.x > 0.1 && p.z.abs() < 0.3 && h > 0.1) { continue; }
+            put(p, q, 0.0022, k);
+        }
+    }
     let coat = a.get("coat").and_then(Coat::named).unwrap_or_else(Coat::brown_tabby);
     let n = a.num("crowd", 1.0) as u32;
     let shape = Shape { age: a.num("age", 1.0), build: a.num("build", 0.0) };
@@ -55,8 +68,12 @@ fn setup(mut c: Commands, a: Res<Args>, view: Res<View>, mut meshes: ResMut<Asse
     let coat = match a.get("dog") { Some(d) => Coat::dog(a.get("coat").unwrap_or(d)).unwrap_or_else(|| Coat::dog_from_seed(0)), None => coat };
     let sc = scene(a.get("pose").unwrap_or("stand"), dog.is_some()).expect("no such scene in catbody::demo");
     for i in 0..n {
+        // A mixed street: every third one a dog, every fourth a kitten, farther and farther away.
+        let mix = a.has("mix"); let (mut shape, mut dog) = (shape, dog);
+        if mix && i > 0 { dog = (i % 3 == 1).then(|| DogShape::from_seed(i)); if dog.is_none() && i % 4 == 0 { shape.age = 0.0; } }
+        let sc = if mix && i > 0 { scene(["stand", "sit", "walk"][i as usize % 3], dog.is_some()).expect("these scenes exist") } else { sc };
         let (rig, body) = match dog { Some(mut d) => { d.age = shape.age; let mut r = CatRig::new_dog(d, i + 1); r.scale = d.size(); (r, Body::Dog(d)) } None => { let mut r = CatRig::new(shape, i + 1); r.scale = shape.size(); (r, Body::Cat(shape)) } };
-        let mut slot = Slot { at: Vec3::new((i % 6) as f32 * 0.5 * if i % 2 == 0 { 1.0 } else { -1.0 }, 0.0, -(i as f32) * 0.35), rig, scene: sc, t: 0.0 };
+        let far = i as f32; let mut slot = Slot { at: if mix { Vec3::new(-0.75 * far.powf(1.25) * 0.55 + if i % 2 == 0 { 0.0 } else { 0.75 + 0.1 * far }, 0.0, -0.5 * far.powf(1.35)) } else { Vec3::new((i % 6) as f32 * 0.5 * if i % 2 == 0 { 1.0 } else { -1.0 }, 0.0, -(i as f32) * 0.35) }, rig, scene: sc, t: 0.0 };
         let k = (sc.warm * 60.0) as u32 + i * 7; for _ in 0..k { step(&mut slot, 1.0 / 60.0); }
         let mut cat = Cat { body, coat: if i == 0 { coat.clone() } else if dog.is_some() { Coat::dog_from_seed(i) } else { Coat::from_seed(i * 13 + 1) }, seed: i + a.num("seed", 0.0) as u32, wet: Wetness::all(a.num("wet", 0.0)), girth: a.num("girth", 0.0), ..default() };
         cat.wet.fluff = [a.num("fluff", 0.0); 6];
@@ -79,6 +96,10 @@ fn hide(a: Res<Args>, mats: Res<Assets<catfur::material::FurMaterial>>, mut q: Q
 
 #[derive(Component)]
 struct Slot { at: Vec3, rig: CatRig, scene: Scene, t: f32 }
+/// Grass stems that lean on the first cat's flank and foreleg.
+const STEMS: [(Vec3, Vec3); 5] = [
+    (Vec3::new(0.085, 0.0, 0.05), Vec3::new(0.036, 0.25, 0.035)), (Vec3::new(0.085, 0.0, 0.0), Vec3::new(0.034, 0.27, -0.015)), (Vec3::new(0.08, 0.0, -0.05), Vec3::new(0.036, 0.24, -0.045)),
+    (Vec3::new(0.09, 0.0, 0.025), Vec3::new(0.04, 0.22, 0.0)), (Vec3::new(0.09, 0.0, -0.025), Vec3::new(0.036, 0.26, -0.04))];
 const BAR: Vec3 = Vec3::new(0.056, 0.2, 0.0);
 
 #[derive(Clone, Copy)]
@@ -116,7 +137,8 @@ fn pose(time: Res<Time>, a: Res<Args>, mut cats: Query<(&mut Cat, &mut Slot)>, m
         cat.near = default();
         cat.near.planes.push(catfur::Plane::ground(ground));
         if a.has("press") { let d = Quat::from_rotation_x(0.5) * Vec3::Y * 0.15; cat.near.capsules.push(Capsule { a: BAR - d, b: BAR + d, ra: 0.012, rb: 0.012, ..default() }); }
-        if a.has("grass") { for k in 0..4 { let z = -0.08 + k as f32 * 0.05; let p = slot.rig.pos + Vec3::new(0.055, 0.0, z); cat.near.capsules.push(Capsule { a: p, b: p + Vec3::new(-0.01, 0.24, 0.02), ra: 0.006, rb: 0.003, vel: Vec3::new(0.0, 0.0, -0.4), soft: 0.6 }); } }
+        if a.has("grass") { for (p, q) in STEMS { cat.near.capsules.push(Capsule { a: p, b: q, ra: 0.0045, rb: 0.002, soft: 0.3, ..default() }); } }
+        if let Some(w) = a.get("whiskers").and_then(|x| x.parse::<f32>().ok()) { cat.frame.whiskers = [w; 2]; }
     }
     if let Some((p, _)) = lead { for (mut t, e) in &mut cams { let turned = Transform::from_translation(e.0 + p).looking_at(e.1 + p, Vec3::Y); *t = turned; } }
 }

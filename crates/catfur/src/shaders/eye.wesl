@@ -70,11 +70,14 @@ fn fragment(i: Out) -> @location(0) vec4<f32> {
     let f1 = textureSampleLevel(noise_t, noise_s, vec3(dirn * 1.7, r * 0.18 + f32(e) * 0.4), 0.0).r; let f2 = textureSampleLevel(noise_t, noise_s, vec3(dirn * 4.3, r * 0.3), 0.0).a; let f3 = textureSampleLevel(noise_t, noise_s, vec3(dirn * 0.9, r * 1.1), 0.0).a;
     let fib = f1 * 0.45 + f2 * 0.5 + f3 * 0.35;
     let iris = cat.coat.iris.rgb;
-    let deep = pow(iris, vec3(1.35)) * 1.25;
+    let deep = pow(iris, vec3(1.12));
     var c = deep * mix(0.3, 1.45, smoothstep(0.25, 0.95, fib)) * mix(1.1, 0.42, smoothstep(0.3, 0.8, r));
-    c = mix(c, mix(iris, vec3(iris.g * 0.55, iris.g * 0.75, iris.b * 0.8), 0.7), (1.0 - smoothstep(0.2, 0.5, r)) * 0.45);
+    // Warmer around the pupil, greyer towards the rim, with an uneven border between the two.
+    let zone = r + (fib - 0.6) * 0.16;
+    c = mix(c, c * vec3(1.35, 0.92, 0.6), (1.0 - smoothstep(0.22, 0.48, zone)) * 0.75);
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.92, 1.0, 0.86), smoothstep(0.4, 0.7, zone) * 0.45);
     c *= 1.0 - smoothstep(0.58, 0.82, r) * 0.96;                                     // limbal ring
-    let w = mix(0.045, 0.6, pupil); let hh = mix(0.62, 0.64, pupil); let yy = min(1.0, abs(q.y) / hh);
+    let w = mix(0.1, 0.62, pupil); let hh = mix(0.62, 0.64, pupil); let yy = min(1.0, abs(q.y) / hh);
     let round_ = r / mix(0.24, 0.56, pupil);
     let slit = select(abs(q.x) / max(0.004, w * pow(max(0.0, 1.0 - pow(yy, mix(1.5, 2.0, pupil))), mix(0.8, 0.5, pupil))), round_, is_dog());
     let soft = fwidth(slit) + mix(0.3, 0.12, pupil);
@@ -86,7 +89,7 @@ fn fragment(i: Out) -> @location(0) vec4<f32> {
     if (lights.n_directional_lights > 0u) { let L = lights.directional_lights[0].direction_to_light.xyz; let l = vec2(dot(L, ax), dot(L, ay)); glow = saturate(-dot(normalize(q + vec2(1e-4)), l)) * smoothstep(0.2, 0.7, r) * (1.0 - pup); }
     let open = select(cat.eye.x, cat.eye.y, e == 1u); let m = select(1.0, -1.0, e == 1u);
     let lid = margin(clamp(i.eye.x * m, -1.0, 1.0), open, false); let low = margin(clamp(i.eye.x * m, -1.0, 1.0), open, true);
-    let shade = mix(0.16, 1.0, smoothstep(0.0, 0.5, lid - i.eye.y)) * mix(0.6, 1.0, smoothstep(0.0, 0.16, i.eye.y - low));
+    let shade = mix(0.07, 1.0, smoothstep(0.0, 0.62, lid - i.eye.y)) * mix(0.6, 1.0, smoothstep(0.0, 0.16, i.eye.y - low));
     var s: Surf; s.P = i.world.xyz; s.Sp = s.P + N * 0.004; s.V = V; s.T = N; s.fur = 0.0; s.depth = 0.0; s.frag = i.position; s.through = vec3(0.0);
     s.N = normalize(mix(az, N, 0.45)); s.albedo = c * (1.0 + glow * 0.9) * shade; s.rough = 0.5; s.spec = 0.0; s.ao = 1.0;
     var o = light_surface(s);

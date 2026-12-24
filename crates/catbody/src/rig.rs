@@ -868,7 +868,9 @@ impl CatRig {
         }
         let slow = slow * (1.0 - self.sg_blink.x.clamp(0.0, 1.0)) * (1.0 - 0.45 * sat(sg.knead)) * (1.0 - 0.75 * sg.bump) * (1.0 - 0.5 * sg.lick);
         let lid = lid.min(slow) * mix(mix(1.0, 0.72, (s.joy * 0.6).max(s.anger * 0.5).max(loaf * 0.6)), 0.0, sleep.max(down * 0.9)) * (1.0 - hard * 0.3);
-        for l in &mut self.frame.lids { *l = damp(*l, lid, 45.0, h); }
+        // Calm eyes are round. The upper lid comes down flat over them, the glare, only in anger, in fear with flat ears or at full stalk.
+        let round = if self.is_dog() { 1.0 } else { mix(mix(1.35, 1.6, 1.0 - self.shape.age.clamp(0.0, 1.0)), 1.0, sat(s.anger * 1.5).max(sat(crouch) * 0.5).max(hard)) };
+        for l in &mut self.frame.lids { *l = damp(*l, lid * round, 45.0, h); }
         self.frame.pupil = damp(self.frame.pupil, sat(0.28 + s.fear * 0.7 + s.charge * 0.5 + sat(crouch) * 0.3 - s.anger * 0.1), 5.0, h);
         if self.is_dog() { self.frame.pupil = damp(self.frame.pupil, 0.75 + 0.25 * dg.cower, 5.0, h); }
         self.frame.gaze = self.eyes;

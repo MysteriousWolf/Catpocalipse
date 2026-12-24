@@ -93,7 +93,7 @@ pub struct CatFrame {
     pub joints: Vec<Affine3A>,
     /// Outward skin movement per muscle, metres. Negative when stretched thin.
     pub muscles: Vec<f32>,
-    /// 0 shut, 1 open: left, right.
+    /// 0 shut, 1 open with a flat upper lid, above 1 wide and round (calm cats rest near 1.35, kittens at 1.6): left, right.
     pub lids: [f32; 2],
     /// 0 slit, 1 round.
     pub pupil: f32,

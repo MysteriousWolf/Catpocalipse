@@ -37,7 +37,7 @@ impl Rng {
 
 impl Coat {
     pub fn brown_tabby() -> Self {
-        Self { base: c(0x6b5641), stripe: c(0x1a1410), band: c(0xb0936c), alt: c(0xb56a2c), pattern: Pattern::Mackerel, tabby: 1.0, white: 0.14, tortie: false, point: false, length: 1.0, wire: 0.0, iris: c(0x9aa040), nose: c(0x8a4c42), pad: c(0x2d2422) }
+        Self { base: c(0x6b5641), stripe: c(0x1a1410), band: c(0xb0936c), alt: c(0xb56a2c), pattern: Pattern::Mackerel, tabby: 1.0, white: 0.14, tortie: false, point: false, length: 1.0, wire: 0.0, iris: c(0x8a8650), nose: c(0x8a4c42), pad: c(0x2d2422) }
     }
     pub fn from_seed(seed: u32) -> Self {
         let mut r = Rng(seed.wrapping_mul(7919).wrapping_add(13));
@@ -61,14 +61,14 @@ impl Coat {
         };
         if point { (base, stripe, band) = (0xcbb9a0, if dilute { 0x6a6a72 } else { 0x35271f }, 0xe0d4c0); }
         let length = if r.f() < 0.16 { 1.55 + r.f() * 0.3 } else { 0.9 + r.f() * 0.25 };
-        let eyes = [0x9aa63c, 0xb98a2a, 0x86a35a, 0xc27a1e, 0xa3a043];
+        let eyes = [0x84874f, 0x9a773a, 0x7a8a64, 0xa06c36, 0x8d8852];
         let eye = eyes[(r.f() * 5.0) as usize % 5];
         let pink = orange || white > 0.4;
         Self {
             base: c(base), stripe: c(stripe), band: c(band), alt: c(if dilute { 0xc9a684 } else { 0xb56a2c }),
             pattern: if pt < 0.55 { Pattern::Mackerel } else if pt < 0.88 { Pattern::Blotched } else { Pattern::Ticked },
             tabby: if point { 0.0 } else if agouti { 1.0 } else { 0.1 }, white, tortie, point, length, wire: 0.0,
-            iris: c(if point { 0x5b86c4 } else { eye }),
+            iris: c(if point { 0x6c8bb4 } else { eye }),
             nose: c(if pink { 0xc98078 } else if agouti { 0x8e4f48 } else { 0x2a2322 }), pad: c(if pink { 0xb87870 } else { 0x2d2422 }),
         }
     }
@@ -77,7 +77,7 @@ impl Coat {
         let t = Self { base: c(0x856444), stripe: c(0x14100e), band: c(0xb08e66), pattern: Pattern::Solid, tabby: 0.0, white: 0.0, length: 1.0, iris: c(0x6e4220), nose: c(0x1c1819), pad: c(0x1f1b1b), ..Self::brown_tabby() };
         Some(match n {
             // The three kinds of the story.
-            "terrier" => Self { pattern: Pattern::Saddle, stripe: c(0x2a2522), band: c(0x9c7650), wire: 1.0, length: 1.7, ..t },
+            "terrier" => Self { pattern: Pattern::Saddle, stripe: c(0x2a2522), band: c(0x9c7650), wire: 1.0, length: 1.35, ..t },
             "mongrel" => Self { pattern: Pattern::Sable, white: 0.2, length: 1.45, ..t },
             "guard" => Self { base: c(0x7a5230), pattern: Pattern::Brindle, point: true, length: 0.42, white: 0.0, ..t },
             "tan" => Self { point: true, length: 0.6, ..t },
@@ -101,14 +101,14 @@ impl Coat {
         Some(match n {
             "tabby" => t,
             "blotched" => Self { pattern: Pattern::Blotched, white: 0.0, ..t },
-            "ginger" => Self { base: c(0xc07a3a), stripe: c(0x8f4a18), band: c(0xe0ac70), nose: c(0xc98078), pad: c(0xb87870), iris: c(0xb98a2a), white: 0.2, ..t },
-            "black" => Self { base: c(0x171515), stripe: c(0x0e0d0d), band: c(0x282423), tabby: 0.1, white: 0.0, nose: c(0x2a2322), iris: c(0xb98a2a), ..t },
-            "tuxedo" => Self { white: 0.62, iris: c(0x9aa63c), nose: c(0xc98078), pad: c(0xb87870), ..Self::named("black")? },
-            "white" => Self { white: 1.6, nose: c(0xc98078), pad: c(0xb87870), iris: c(0x6f9fd0), ..t },
-            "grey" => Self { base: c(0x565a63), stripe: c(0x4b4f58), band: c(0x6d727c), tabby: 0.1, white: 0.0, nose: c(0x4a4448), iris: c(0xc27a1e), ..t },
+            "ginger" => Self { base: c(0xc07a3a), stripe: c(0x8f4a18), band: c(0xe0ac70), nose: c(0xc98078), pad: c(0xb87870), iris: c(0x9a773a), white: 0.2, ..t },
+            "black" => Self { base: c(0x171515), stripe: c(0x0e0d0d), band: c(0x282423), tabby: 0.1, white: 0.0, nose: c(0x2a2322), iris: c(0x9a773a), ..t },
+            "tuxedo" => Self { white: 0.62, iris: c(0x84874f), nose: c(0xc98078), pad: c(0xb87870), ..Self::named("black")? },
+            "white" => Self { white: 1.6, nose: c(0xc98078), pad: c(0xb87870), iris: c(0x7d9dbd), ..t },
+            "grey" => Self { base: c(0x565a63), stripe: c(0x4b4f58), band: c(0x6d727c), tabby: 0.1, white: 0.0, nose: c(0x4a4448), iris: c(0xa06c36), ..t },
             "tortie" => Self { tortie: true, white: 0.0, ..Self::named("black")? },
             "calico" => Self { tortie: true, white: 0.7, nose: c(0xc98078), ..Self::named("black")? },
-            "point" => Self { base: c(0xcbb9a0), stripe: c(0x35271f), band: c(0xe0d4c0), tabby: 0.0, point: true, white: 0.0, nose: c(0x3a2a26), iris: c(0x5b86c4), ..t },
+            "point" => Self { base: c(0xcbb9a0), stripe: c(0x35271f), band: c(0xe0d4c0), tabby: 0.0, point: true, white: 0.0, nose: c(0x3a2a26), iris: c(0x6c8bb4), ..t },
             "long" => Self { length: 1.75, ..t },
             _ => return n.parse().ok().map(Self::from_seed),
         })

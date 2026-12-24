@@ -111,7 +111,7 @@ fn head(p: &mut Vec<Prim>) {
         p.push(ell(h(s * 13.8, 26.0, 48.5), mm(8.0, 4.4, 6.5), 0.007, &sk)); // brow
     }
     p.push(cone(jaw(0.0, -11.5, 32.0), jaw(0.0, -10.0, 86.0), 0.0090, 0.0068, 0.006, &jw));
-    p.push(ell(jaw(0.0, -9.6, 89.0), mm(8.2, 5.0, 7.0), 0.005, &jw)); // broad enough to take in the upper canines
+    p.push(ell(jaw(0.0, -8.8, 89.6), mm(8.2, 5.0, 7.4), 0.005, &jw)); // broad enough to take in the upper canines
     for (k, (s, _)) in SIDES.iter().enumerate() {
         // Ear: a triangular leaf that stands out sideways, hollow side forward and down.
         let e = &DOG.bones[EARS[k]]; let (base, tip) = (e.head, e.tail); let l = base.distance(tip); let d = (tip - base) / l;
@@ -139,7 +139,7 @@ fn head(p: &mut Vec<Prim>) {
         p.push(ell_dir(h(s * 3.4, 8.2, 107.0), mm(1.5, 1.2, 3.0), 0.0008, &sk, vec3(s * 0.7, -0.1, 1.0)).carve()); // nostril
     }
     p.push(cone(h(0.0, 5.0, 108.5), h(0.0, -6.0, 102.0), 0.0009, 0.0011, 0.0012, &sk).carve()); // groove under the nose
-    p.push(ell_dir(h(0.0, -11.0, 73.0), mm(6.8, 3.6, 25.0), 0.003, &mix("skull", "mandible", 0.5), vec3(0.0, -0.10, 1.0)).carve()); // mouth
+    p.push(ell_dir(h(0.0, -11.0, 73.0), mm(6.8, 3.6, 19.5), 0.003, &mix("skull", "mandible", 0.5), vec3(0.0, -0.10, 1.0)).carve()); // mouth
 }
 
 /// Hair tracts are those of the cat; the coat is short and tight, with a ruff and a brush.
@@ -162,7 +162,7 @@ fn coat(p: Vec3, n: Vec3, inf: &Influence) -> Coat {
     if hz > 101.0 && hy > 3.2 { bare = ((hz - 101.0) / 1.2).min(1.0); } // nose leather
     for e in DOG.face.eye { let d = p.distance(e) - EYE; if d < 0.0024 { bare = bare.max(1.0 - (d - 0.0010).max(0.0) / 0.0014); } }
     let up = inf[0].0 != MANDIBLE;
-    if hz > 42.0 && hz < 100.0 && hx.abs() < 13.0 && hy < 0.0 && ((n.y > 0.35 && !up) || (n.y < -0.6 && up && hx.abs() < 7.5)) { bare = 1.0; } // mouth
+    if hz > 42.0 && hz < 89.0 && hx.abs() < 13.0 && hy < 0.0 && ((n.y > 0.35 && !up) || (n.y < -0.6 && up && hx.abs() < 7.5)) { bare = 1.0; } // inside of the mouth, not the furred rim of the lips
     if inf.iter().any(|(b, w)| EARS.contains(b) && *w > 0.05) && n.dot(vec3(s * 0.10, -0.42, 0.90)) > 0.2 { inner = 1.0; }
     Coat { flow, len: len * (1.0 - bare), bare, inner }
 }
