@@ -6,8 +6,55 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
 jobs:
-  build:
+  # Rules, bodies, fur, town, music, sounds and the game itself.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --locked --workspace --exclude catbody
+      # Measures skin and teeth in many poses, too slow without optimisation.
+      - run: cargo test --locked --release -p catbody
+  # The version that runs in the browser.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: web-${{ hashFiles('Cargo.lock') }}
+      - name: Get wasm-bindgen in the version the game uses
+        run: |
+          v=$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p}' Cargo.lock)
+          n=wasm-bindgen-$v-x86_64-unknown-linux-musl
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$v/$n.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "WASM_BINDGEN=$RUNNER_TEMP/$n/wasm-bindgen" >> "$GITHUB_ENV"
+      - run: sh crates/game/web/build.sh "$RUNNER_TEMP/site"
+      - run: cd "$RUNNER_TEMP/site" && ls -l && gzip -c game_bg.wasm | wc -c
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with: { path: '${{ runner.temp }}/site' }
+  # The first version, until it is removed.
+  old:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,12 +63,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [test, web]
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     concurrency: { group: pages, cancel-in-progress: true }
