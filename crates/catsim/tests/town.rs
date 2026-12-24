@@ -1,4 +1,7 @@
-use catsim::math::{Point, dist};
+use catsim::collision::Pond;
+use catsim::math::{PI, Point, dist, heading};
+use catsim::movement::{Fitness, Motion, Steer, step};
+use catsim::species::Species;
 use catsim::town::{BlockKind, BlockPlan, Cover, District, Grid, ItemType, Town, TownPlan};
 
 #[test]
@@ -6,7 +9,9 @@ fn a_seed_always_gives_the_town_the_original_game_had() {
     let town = Town::first(9);
     // Recorded from the TypeScript generator, whose output for seeds 1, 9 and 77 matched to nine decimals.
     assert_eq!(town.items.len(), ITEMS);
-    assert_eq!(town.collision.shapes.len(), SHAPES);
+    // Every hole in a hedge splits one shape into three.
+    let holes = town.items.iter().filter(|i| !i.holes.is_empty()).count();
+    assert_eq!(town.collision.shapes.len(), SHAPES + holes * 2);
     let last = town.items.last().unwrap();
     assert_eq!(last.kind, ItemType::Car);
     assert!((last.seed - LAST_SEED).abs() < 1e-9);
@@ -126,4 +131,82 @@ fn a_plan_can_describe_another_city() {
 
     plan.districts[0].blocks.pop();
     assert!(plan.layout().is_err());
+}
+
+#[test]
+fn cats_walk_through_holes_in_hedges() {
+    let town = Town::first(9);
+    let open: Vec<_> = town.items.iter().filter(|i| !i.holes.is_empty()).collect();
+    assert!(open.len() > 10, "only {} hedges have a hole", open.len());
+    let body = &Species::Cat.data().body;
+    for hedge in &open {
+        let (s, c) = heading(hedge.yaw);
+        let hole = hedge.holes[0];
+        // Its own +X and +Z in the world.
+        let at = |x: f64, z: f64| (hedge.x + x * c + z * s, hedge.z - x * s + z * c);
+        let (x, z) = at(hole.x, -0.65);
+        if town.collision.overlap(x, z, (0.05, 0.3), 0.12).is_some() {
+            continue;
+        }
+        let mut m = Motion::new(x, 0.0, z, hedge.yaw);
+        let steer = Steer {
+            x: s * 0.6,
+            z: c * 0.6,
+            ..Steer::default()
+        };
+        for _ in 0..75 {
+            step(
+                &mut m,
+                &steer,
+                &town.collision,
+                body,
+                Fitness::default(),
+                &mut Vec::new(),
+            );
+        }
+        let through = (m.x - hedge.x) * s + (m.z - hedge.z) * c;
+        assert!(through > 0.35, "stuck in hedge {} at {through}", hedge.id);
+        assert!(m.y < 0.2, "jumped it instead");
+    }
+}
+
+#[test]
+fn a_cat_swims_the_pond_slowly_and_comes_out_the_other_side() {
+    let town = Town::first(9);
+    let pond = town
+        .items
+        .iter()
+        .find(|i| i.kind == ItemType::Pond)
+        .unwrap();
+    let ground = &town.collision.terrain;
+    assert!(ground.floor(pond.x, pond.z) < Pond::SURFACE - 0.1);
+    assert_eq!(ground.wading(pond.x, pond.z), 1.0);
+    let shore = pond.x - pond.w / 2.0 - 0.5;
+    assert_eq!(ground.wading(shore, pond.z), 0.0);
+    let cross = |z: f64| {
+        let mut m = Motion::new(shore, 0.0, z, PI / 2.0);
+        let steer = Steer {
+            x: 1.0,
+            ..Steer::default()
+        };
+        let mut ticks = 0;
+        while m.x < pond.x + pond.w / 2.0 + 0.5 && ticks < 3000 {
+            step(
+                &mut m,
+                &steer,
+                &town.collision,
+                &Species::Cat.data().body,
+                Fitness::default(),
+                &mut Vec::new(),
+            );
+            ticks += 1;
+        }
+        assert!(m.y > -0.05, "still in the water");
+        ticks
+    };
+    let (wet, dry) = (cross(pond.z), cross(pond.z + pond.d / 2.0 + 0.6));
+    assert!(
+        wet > dry * 3 / 2,
+        "{wet} ticks through water, {dry} beside it"
+    );
 }

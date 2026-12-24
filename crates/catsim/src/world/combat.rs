@@ -18,9 +18,8 @@ impl World {
         let damage = damage * if steady { 0.5 } else { 1.0 };
         let cat = &mut self.cats[i];
         cat.health -= damage;
-        if steady {
-            cat.health = cat.health.max(1.0);
-        }
+        let least = if steady { 1.0 } else { 0.0 };
+        cat.health = cat.health.max(cat.floor.max(least));
         cat.morale -= damage / 110.0;
         cat.posture = Posture::Stand;
         cat.idle = 0.0;
@@ -49,6 +48,10 @@ impl World {
             at,
             v: damage,
         });
+        if self.partner_was_hit(i, by) {
+            return;
+        }
+        let cat = &mut self.cats[i];
         if cat.role == Role::Player || cat.mind.drives.alarm.is_some() {
             return;
         }
@@ -114,7 +117,9 @@ impl World {
             if role == Role::Stray {
                 self.log_deed(p, DeedKind::BeatStray, Point { x: at.x, z: at.z }, &name);
             }
+            self.partner_saw_knockout(p, role == Role::Stray);
         }
+        self.story_saw_knockout(i, by);
         match (role, clan) {
             (Role::Leader, Some(clan)) => self.leader_beaten(clan, &name, by),
             (Role::Member, Some(clan)) if is_player_clan(clan) => self.member_down(i, clan, &name),
@@ -143,7 +148,9 @@ impl World {
 
     /// The clan can lose cats for good.
     fn member_down(&mut self, i: usize, clan: u32, name: &str) {
-        if !self.rng.chance(0.35) {
+        let needed = self.players.iter().any(|p| p.own == self.cats[i].id)
+            || self.is_partner(self.cats[i].id);
+        if needed || !self.rng.chance(0.35) {
             self.tell_clan(
                 clan,
                 &format!("{name} is badly hurt and will limp home."),
@@ -297,6 +304,7 @@ impl World {
             (true, false) => a.is_after(b),
             (false, true) => a.role == Role::Player || b.is_after(a) || a.is_after(b),
         };
+        let allowed = (allowed && !a.truce && !b.truce) || self.may_hit_partner(i, o);
         i != o && b.health > 0.0 && allowed
     }
 
@@ -430,6 +438,7 @@ impl World {
         cat.cooldown = 1.1;
         let (at, strength) = (cat.motion_point(), cat.traits.strength);
         self.sound(SoundKind::Hiss, i, 1.0);
+        self.partner_was_hissed_at(i);
         for o in 0..self.cats.len() {
             if o == i || self.cats[o].distance_to(at.x, at.z) > 3.0 {
                 continue;
@@ -452,7 +461,7 @@ impl World {
         for (_, trust) in &mut cat.trust {
             *trust = (*trust - amount * 15.0).max(0.0);
         }
-        if amount > 0.5 && cat.role == Role::Stray {
+        if amount > 0.5 && cat.role == Role::Stray && !cat.truce {
             let m = &cat.motion;
             let (dx, dz) = heading(atan2(m.x - x, m.z - z));
             let goal = Point {

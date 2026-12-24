@@ -3,7 +3,7 @@
 
 use catsim::protocol::{ClientMsg, clean_text};
 use catsim::view::{Frame, frame_for};
-use catsim::world::{GameEvent, PlayerInput, Save, World};
+use catsim::world::{GameEvent, PlayerInput, Save, StoryMission, World};
 use catsim::TICK;
 
 /// How far the player can see animals and food, in metres.
@@ -62,6 +62,19 @@ impl Home {
         let player = world.add_player(&name, &clan, *color, *look);
         Self::of(world, player)
     }
+    /// The main story from its first morning.
+    pub fn story(seed: u32) -> Self {
+        let mut world = World::new(seed);
+        let player = world.add_story_player();
+        Self::of(world, player)
+    }
+    /// A mission of the story, for pictures and checks.
+    pub fn mission(seed: u32, mission: StoryMission) -> Self {
+        let mut home = Self::story(seed);
+        home.world.events.clear();
+        home.world.start_story(home.player, mission);
+        home
+    }
     pub fn resume(save: &Save) -> Self {
         let mut world = World::new(save.seed);
         let player = world.add_saved_player(save);
@@ -79,8 +92,12 @@ impl Home {
 
 impl Host for Home {
     fn send(&mut self, msg: ClientMsg) {
-        if let ClientMsg::Order { o } = msg {
-            self.world.order(self.player, o);
+        match msg {
+            ClientMsg::Order { o } => self.world.order(self.player, o),
+            ClientMsg::Switch => {
+                self.world.switch(self.player);
+            }
+            _ => {}
         }
     }
 
@@ -205,6 +222,17 @@ mod tests {
         let f = frame(again.advance(0.0, &PlayerInput::default()));
         let me = f.cats.iter().find(|c| c.id == f.me.cat).expect("me");
         assert_eq!((me.name.as_str(), me.seed), ("Test", 5));
+    }
+
+    #[test]
+    fn the_swap_button_hands_over_the_other_cat() {
+        let mut host = Home::mission(9, StoryMission::Free);
+        let before = frame(host.advance(TICK, &PlayerInput::default()));
+        let partner = before.me.partner.expect("Thorn is there");
+        host.send(ClientMsg::Switch);
+        let after = frame(host.advance(TICK, &PlayerInput::default()));
+        assert_eq!(after.me.cat, partner.id);
+        assert_eq!(after.me.partner.expect("Jinx is there").id, before.me.cat);
     }
 
     #[test]

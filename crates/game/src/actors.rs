@@ -8,7 +8,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use catbody::dog::{DogShape, DogSigns};
 use catbody::{Act as Move, CatPose, CatRig, Mode as BodyMode, Posture as BodyPosture, Shape, Signs};
-use catsim::cat::{Act, Posture, Role};
+use catsim::cat::{Act, Gesture, Posture, Role};
 use catsim::collision::Collision;
 use catsim::movement::Mode;
 use catsim::species::Species;
@@ -86,11 +86,16 @@ pub fn cast(
     for c in &frame.cats {
         let d = distance(c);
         if let Some(entity) = cast.0.get(&c.id) {
-            if let Ok(mut actor) = actors.get_mut(*entity) {
+            let Ok(mut actor) = actors.get_mut(*entity) else { continue };
+            let old = &actor.view;
+            if (old.seed, old.species) == (c.seed, c.species) && old.scale == c.scale && (old.age - c.age).abs() < 0.1 {
                 actor.view.clone_from(c);
                 actor.distance = d;
+                actor.is_me = is_me(c);
+                continue;
             }
-            continue;
+            // The same number, but another animal: a new game began, or the player tried on a coat.
+            commands.entity(*entity).despawn();
         }
         if !is_me(c) && d > far {
             continue;
@@ -224,6 +229,18 @@ fn signs_of_dog(c: &CatView, frame: &Frame, scale: f32, town: &Collision, clock:
 fn signs_of_cat(c: &CatView, frame: &Frame, clock: f32, signs: &mut Signs) {
     let me = frame.cats.iter().find(|o| o.id == frame.me.cat);
     let quiet = c.mode == Mode::Ground && c.action.is_none() && c.feelings.anger < 0.3;
+    match c.gesture {
+        Some(Gesture::Knead) => signs.knead = 0.9,
+        Some(Gesture::LookAway) => signs.away = if c.id.is_multiple_of(2) { 1.0 } else { -1.0 },
+        // One ear goes flat. It is always the same ear.
+        Some(Gesture::Sigh) => (signs.floor, signs.ears_back, signs.ear_flick) = (0.55, 0.45, [1.0, 0.0]),
+        Some(Gesture::HoldLaugh) => (signs.twitch, signs.whiskers, signs.floor) = (1.0, 1.0, 0.3),
+        Some(Gesture::LookDown) => signs.floor = 1.0,
+        None => {}
+    }
+    if c.gesture.is_some() {
+        return;
+    }
     signs.whiskers = if c.feelings.fear > 0.4 { -0.8 } else if c.crouch > 0.5 { 1.0 } else { 0.0 };
     if c.wet > 0.4 {
         signs.ears_back = 0.5;
@@ -315,5 +332,8 @@ pub fn act(
 /// Whether this one would rather fight the player than know them.
 pub fn is_foe(c: &CatView, frame: &Frame) -> bool {
     let rival = c.clan.is_some_and(|id| id != frame.me.clan && frame.clans.iter().any(|k| k.id == id && k.rival));
+    if c.truce {
+        return false;
+    }
     rival || (c.role == Role::Dog && c.feelings.anger > 0.4)
 }

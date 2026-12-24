@@ -42,6 +42,22 @@ pub enum Act {
     Blink,
 }
 
+/// Small things a cat does with its body that say more than it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Gesture {
+    /// Treads with its forepaws, as cats do that feel safe.
+    Knead,
+    /// Looks anywhere but there.
+    LookAway,
+    /// A long breath, one ear flat.
+    Sigh,
+    /// Trying very hard not to laugh.
+    HoldLaugh,
+    /// Looks at the floor.
+    LookDown,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Action {
     pub kind: Act,
@@ -312,6 +328,12 @@ pub struct Cat {
     pub care: Care,
     /// Whom it is grooming.
     pub tending: Option<u32>,
+    /// What its body says, and for how many more seconds.
+    pub gesture: Option<(Gesture, f64)>,
+    /// Keeps the peace: fights nobody, and nobody fights it.
+    pub truce: bool,
+    /// Health it cannot be brought below, because the story still needs it.
+    pub floor: f64,
     pub ability: Option<Ability>,
     /// Seconds for which someone's slow time still holds it.
     pub(crate) slowed: f64,
@@ -382,7 +404,7 @@ impl Cat {
             (Species::Cat, Species::Dog) => other.is_after(self),
             (Species::Dog, Species::Dog) => false,
         };
-        at_odds && other.health > 0.0 && !other.lost
+        at_odds && !self.truce && !other.truce && other.health > 0.0 && !other.lost
     }
     pub(crate) fn is_after(&self, other: &Self) -> bool {
         self.mind.drives.foe == Some(other.id)

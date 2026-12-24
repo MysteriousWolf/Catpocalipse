@@ -1,9 +1,9 @@
 //! Placing things: the tools every kind of block is built with, and the walk over the whole plan.
 
 use super::{
-    Block, BlockKind, CoverMap, FoodSpot, Grid, Item, ItemType, Nav, PITCH, Town, TownPlan,
+    Block, BlockKind, CoverMap, FoodSpot, Grid, Hole, Item, ItemType, Nav, PITCH, Town, TownPlan,
 };
-use crate::collision::{Collision, Material, Shape, ShapeKind, Terrain};
+use crate::collision::{Collision, Material, Pond, Shape, ShapeKind, Terrain};
 use crate::math::{PI, Point, Rng, atan2, cos, hypot, sin};
 
 pub(super) type Spot = (f64, f64);
@@ -69,6 +69,7 @@ impl Builder {
             d,
             seed,
             block: self.block,
+            holes: Vec::new(),
             shapes: Vec::new(),
             broken: false,
         });
@@ -176,6 +177,77 @@ impl Builder {
                 let at = (a.0 + dx * t / length, a.1 + dz * t / length);
                 self.boxed(kind, at, yaw, (w, h, thick), material);
             }
+        }
+    }
+
+    /// Cats have made holes in many a hedge.
+    fn open_hedges(&mut self, nav: &mut Nav) {
+        /// Share of hedges with a hole.
+        const SHARE: f64 = 0.4;
+        const WIDTH: f64 = 0.36;
+        const HEIGHT: f64 = 0.4;
+        /// Hedge to leave standing at either end.
+        const REST: f64 = 0.3;
+        for id in 0..self.items.len() {
+            let it = &self.items[id];
+            if it.kind != ItemType::Hedge {
+                continue;
+            }
+            let shape = self.collision.shapes[it.shapes[0] as usize];
+            let most = shape.half_x - REST - WIDTH / 2.0;
+            if it.seed > SHARE || most <= 0.0 {
+                continue;
+            }
+            let x = (it.seed / SHARE * 2.0 - 1.0) * most;
+            let end = |side: f64| {
+                let (dx, dz) = shape.turn_out(x, side * (shape.half_z + 0.25));
+                Point {
+                    x: shape.x + dx,
+                    z: shape.z + dz,
+                }
+            };
+            let ends = [end(-1.0), end(1.0)];
+            if ends
+                .iter()
+                .any(|&p| !self.free((p.x, p.z), (0.05, 0.6), 0.15))
+            {
+                continue;
+            }
+            // One piece left of the hole, one right of it, one above.
+            let (left, right) = (
+                x - WIDTH / 2.0 + shape.half_x,
+                shape.half_x - x - WIDTH / 2.0,
+            );
+            let piece = |middle: f64, half: f64, bottom: f64| {
+                let (dx, dz) = shape.turn_out(middle, 0.0);
+                Shape {
+                    x: shape.x + dx,
+                    z: shape.z + dz,
+                    half_x: half,
+                    bottom,
+                    ..shape
+                }
+            };
+            let foot = shape.bottom;
+            self.collision.shapes[shape.id as usize] =
+                piece(left / 2.0 - shape.half_x, left / 2.0, foot);
+            let more = [
+                piece(shape.half_x - right / 2.0, right / 2.0, foot),
+                piece(x, WIDTH / 2.0, foot + HEIGHT),
+            ];
+            let more = more.map(|p| self.collision.add(p));
+            self.items[id].shapes.extend(more);
+            self.items[id].holes.push(Hole {
+                x,
+                w: WIDTH,
+                h: HEIGHT,
+            });
+            let (dx, dz) = shape.turn_out(x, 0.0);
+            let middle = Point {
+                x: shape.x + dx,
+                z: shape.z + dz,
+            };
+            nav.open_hole(middle, ends);
         }
     }
 
@@ -333,15 +405,25 @@ pub(super) fn build(plan: &TownPlan, seed: u32) -> Town {
         .iter()
         .enumerate()
         .filter(|(_, (_, b))| b.kind == BlockKind::Park);
-    let parks = parks
+    let parks: Vec<Point> = parks
         .map(|(id, _)| place(id))
         .map(|(x, z)| Point { x, z })
         .collect();
+    let ponds = parks.iter().map(|p| {
+        let ((x, z), (w, _, d)) = super::blocks::pond((p.x, p.z));
+        Pond {
+            x,
+            z,
+            half_x: w / 2.0,
+            half_z: d / 2.0,
+        }
+    });
+    let ponds = ponds.collect();
     let mut b = Builder {
         rng: Rng::new(seed),
         collision: Collision::new(
             grid.limit_x().max(grid.limit_z()),
-            Terrain::Town { grid, parks },
+            Terrain::Town { grid, parks, ponds },
         ),
         items: Vec::new(),
         food: Vec::new(),
@@ -371,6 +453,7 @@ pub(super) fn build(plan: &TownPlan, seed: u32) -> Town {
     b.park_cars(grid);
 
     let mut nav = Nav::new(grid, &b.collision);
+    b.open_hedges(&mut nav);
     let cat_paths = super::cover::wear_paths(grid, &blocks, &mut nav);
     let shelters = find_shelters(&b.collision, &nav);
     let cover = CoverMap::new(grid, &blocks, &b.items, &cat_paths, seed);

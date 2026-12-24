@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Raised whenever old clients can no longer talk to new servers. 1 was the TypeScript game.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// One tick of input. `b` holds the buttons, see [`button`].
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -122,6 +122,8 @@ pub enum ClientMsg {
     Order {
         o: Order,
     },
+    /// Play the other half of the duo.
+    Switch,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

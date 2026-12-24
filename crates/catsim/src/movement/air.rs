@@ -78,7 +78,7 @@ impl Step<'_> {
         let wants_to = into > 0.35 || (self.push.amount < 0.1 && speed > 0.8);
         let able =
             m.roll == 0.0 && grip > 0.0 && m.stamina > 0.08 && shape.kind != ShapeKind::Gable;
-        let in_reach = m.y + 0.12 < shape.top && m.y > self.world.terrain.height(m.x, m.z) + 0.08;
+        let in_reach = m.y + 0.12 < shape.top && m.y > self.world.terrain.floor(m.x, m.z) + 0.08;
         if wants_to && able && in_reach {
             m.mode = Mode::Climb;
             m.shape = Some(shape.id);
@@ -94,7 +94,10 @@ impl Step<'_> {
             return true;
         }
         // On the way up over an edge the push forward is kept, or a cat would never get past a thin fence.
-        let clears = m.vy > 0.0 && m.air < m.hold && m.y + 0.2 > shape.top;
+        let peak = m.y + m.vy * m.vy / (2.0 * GRAVITY);
+        // So is a hop from right in front of it, which has hardly any push to begin with.
+        let hops_up = speed < 0.7 && peak > shape.top;
+        let clears = m.vy > 0.0 && m.air < m.hold && (m.y + 0.2 > shape.top || hops_up);
         if speed > 0.0 && !clears {
             m.vx += wall.nx * speed;
             m.vz += wall.nz * speed;

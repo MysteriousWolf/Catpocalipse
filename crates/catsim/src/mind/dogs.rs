@@ -58,7 +58,7 @@ impl World {
         let noticed = dog.mind.percepts.iter().filter_map(|p| {
             let c = self.cat(p.subject)?;
             let matters = p.distance < 4.5 || (!timid && near_yard(c));
-            (!c.is_dog() && !c.is_down() && matters).then_some((p.subject, p.distance))
+            (!c.is_dog() && !c.is_down() && !c.truce && matters).then_some((p.subject, p.distance))
         });
         let Some((cat, d)) = noticed.min_by(|a, b| a.1.total_cmp(&b.1)) else {
             if dog.distance_to(yard.x, yard.z) > YARD && drives.errand.is_none() {

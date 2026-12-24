@@ -1,9 +1,10 @@
 //! Saved games: versioned JSON, read with suspicion.
 
 use super::spawn::Newcomer;
+use super::story::SavedStory;
 use super::{World, is_player_clan};
 use crate::ability::AbilityKind;
-use crate::cat::{Care, Personality, Role, Scar, Traits};
+use crate::cat::{Care, Cat, Personality, Role, Scar, Traits};
 use crate::deeds::DeedLog;
 use crate::math::Point;
 use crate::missions::{MISSIONS, Stats};
@@ -67,6 +68,14 @@ pub struct Save {
     pub care: Care,
     #[serde(default)]
     pub ability: Option<AbilityKind>,
+    /// Where the story stands. `None` for a cat of the player's own making, and in saves up to version 2.
+    #[serde(default)]
+    pub story: Option<SavedStory>,
+    /// The other half of the duo, and whether the player was playing that one.
+    #[serde(default)]
+    pub partner: Option<SavedCat>,
+    #[serde(default)]
+    pub as_partner: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -99,7 +108,7 @@ impl From<serde_json::Error> for SaveError {
 const MOST_CATS: usize = 13;
 
 impl Save {
-    pub const VERSION: u32 = 2;
+    pub const VERSION: u32 = 3;
 
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("a save is plain data")
@@ -111,7 +120,11 @@ impl Save {
         let version = value.get("v").and_then(Value::as_u64);
         match version {
             Some(1) => Ok(serde_json::from_value::<SaveV1>(value)?.into()),
-            Some(2) => Ok(serde_json::from_value(value)?),
+            // Version 2 knew no story and no duo. Without them it is a game of one cat, which it was.
+            Some(2 | 3) => Ok(Self {
+                v: Self::VERSION,
+                ..serde_json::from_value(value)?
+            }),
             Some(v) => Err(SaveError::TooNew(v)),
             None => Err(SaveError::Unreadable("it has no version".into())),
         }
@@ -199,6 +212,9 @@ impl From<SaveV1> for Save {
             traits: None,
             care: Care::default(),
             ability: None,
+            story: None,
+            partner: None,
+            as_partner: false,
         }
     }
 }
@@ -207,13 +223,33 @@ impl World {
     /// A player's game as it stands, or `None` if there is no such player.
     pub fn save(&self, player: u32) -> Option<Save> {
         let p = self.player(player)?;
-        let (cat, clan) = (self.cat(p.cat)?, self.clan(p.clan)?);
+        let (cat, clan) = (self.cat(p.own)?, self.clan(p.clan)?);
+        // Wherever the player is, as whichever cat.
+        let at = &self.cat(p.cat)?.motion;
         let holder = |owner: Option<u32>| match owner {
             Some(o) if o == p.clan => Holder::Me,
             Some(o) if !is_player_clan(o) => Holder::Rival(o),
             _ => Holder::Nobody,
         };
-        let members = self.clan_cats(p.clan).filter(|c| c.role == Role::Member);
+        let partner = (p.duo.as_ref()).map(|d| if d.other == p.own { p.cat } else { d.other });
+        let in_story = |id: u32| {
+            let story = self.story.as_ref().filter(|_| self.story_is_on());
+            story.is_some_and(|s| s.has(id))
+        };
+        let members = self.clan_cats(p.clan).filter(|c| {
+            c.role == Role::Member && c.id != p.own && Some(c.id) != partner && !in_story(c.id)
+        });
+        let saved = |c: &Cat| SavedCat {
+            name: c.name.clone(),
+            seed: c.seed,
+            scale: c.scale,
+            girth: c.girth,
+            age: c.age,
+            traits: c.traits.clone(),
+            scars: c.scars.clone(),
+            care: c.care,
+            bond: c.bond_with(p.own),
+        };
         Some(Save {
             v: Save::VERSION,
             seed: self.town.seed,
@@ -230,25 +266,16 @@ impl World {
             deeds: p.deeds.clone(),
             fallen: p.fallen.clone(),
             beaten: self.beaten.clone(),
-            cats: members
-                .map(|c| SavedCat {
-                    name: c.name.clone(),
-                    seed: c.seed,
-                    scale: c.scale,
-                    girth: c.girth,
-                    age: c.age,
-                    traits: c.traits.clone(),
-                    scars: c.scars.clone(),
-                    care: c.care,
-                    bond: c.bond_with(p.cat),
-                })
-                .collect(),
+            cats: members.map(saved).collect(),
             scars: cat.scars.clone(),
-            at: [cat.motion.x, cat.motion.y, cat.motion.z],
+            at: [at.x, at.y, at.z],
             hunger: cat.hunger,
             traits: Some(cat.traits.clone()),
             care: cat.care,
             ability: cat.ability.map(|a| a.kind),
+            story: self.saved_story(player),
+            partner: partner.and_then(|id| self.cat(id)).map(saved),
+            as_partner: partner == Some(p.cat),
         })
     }
 
@@ -335,6 +362,28 @@ impl World {
                 z: z + self.rng.range(-1.5, 1.5),
             };
             self.place(m, near.x, y, near.z);
+        }
+        if let Some(story) = &save.story {
+            self.resume_story(player, story);
+            self.restore_partner(save, player);
+        }
+    }
+
+    /// The other half of the duo as it was, once the story has brought it back.
+    fn restore_partner(&mut self, save: &Save, player: u32) {
+        let Some(p) = self.players.iter().position(|p| p.id == player) else {
+            return;
+        };
+        let Some(other) = self.players[p].duo.as_ref().map(|d| d.other) else {
+            return;
+        };
+        if let (Some(saved), Some(cat)) = (&save.partner, self.cat_mut(other)) {
+            cat.scars = saved.scars.iter().copied().take(Scar::MOST).collect();
+            cat.care = saved.care.sane();
+            cat.traits = saved.traits.clone();
+        }
+        if save.as_partner {
+            self.swap(p);
         }
     }
 }

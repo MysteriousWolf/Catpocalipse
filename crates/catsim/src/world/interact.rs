@@ -33,7 +33,10 @@ impl World {
             tapped: held && !player.interact_was_down,
         };
         player.interact_was_down = held;
-        let handled = self.offer_carried(p, i, button)
+        let handled = self.offer_next_line(p, button.tapped)
+            || self.offer_story(p, i, button.tapped)
+            || self.offer_food_to_partner(p, i, button.tapped)
+            || self.offer_carried(p, i, button)
             || self.offer_loot(p, i, button)
             || self.offer_food_spot(p, i, button)
             || self.offer_greeting(p, i, button)
@@ -44,7 +47,7 @@ impl World {
         }
     }
 
-    fn prompt(&mut self, p: usize, text: impl Into<String>) {
+    pub(super) fn prompt(&mut self, p: usize, text: impl Into<String>) {
         self.players[p].prompt = text.into();
     }
 
@@ -234,6 +237,9 @@ impl World {
             return false;
         };
         let clan = self.players[p].clan;
+        if self.cats[i].clan != Some(clan) {
+            return false;
+        }
         let owner = self.turf[block].owner;
         let at_war = self.wars.iter().any(|w| w.block == block);
         let post = PostId { block, post };

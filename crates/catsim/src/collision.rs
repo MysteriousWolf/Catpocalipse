@@ -1,6 +1,6 @@
 //! The solid world: boxes, cylinders and gable roofs in a grid.
 
-use crate::math::{Point, exp, hypot, hypot3, sin};
+use crate::math::{Point, atan2, exp, hypot, hypot3, sin};
 use crate::town::Grid;
 use serde::{Deserialize, Serialize};
 
@@ -124,15 +124,80 @@ pub enum Terrain {
     #[default]
     Flat,
     /// Blocks at height 0, roads a kerb lower, and a hill in every park.
-    Town { grid: Grid, parks: Vec<Point> },
+    Town {
+        grid: Grid,
+        parks: Vec<Point>,
+        ponds: Vec<Pond>,
+    },
+}
+
+/// Water lying in a hollow. Its edge wobbles a little, exactly as the renderer draws it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pond {
+    pub x: f64,
+    pub z: f64,
+    pub half_x: f64,
+    pub half_z: f64,
+}
+
+impl Pond {
+    /// Height of every water surface.
+    pub const SURFACE: f64 = -0.13;
+    /// How far the bed lies below the ground around it, in the middle.
+    pub const DEPTH: f64 = 0.48;
+    /// A cat in deeper water than this swims, with its back just out of it.
+    const SWIMS_AT: f64 = 0.17;
+
+    /// How far the bed lies below the ground around it.
+    fn dip(&self, x: f64, z: f64) -> f64 {
+        let (qx, qz) = ((x - self.x) / self.half_x, (z - self.z) / self.half_z);
+        let far = hypot(qx, qz);
+        if far > 1.1 {
+            return 0.0;
+        }
+        let a = atan2(qz, qx);
+        let r = far / (0.90 + 0.06 * sin(a * 3.0 + 1.0) + 0.04 * sin(a * 5.0 + 2.0));
+        if r >= 1.0 {
+            return 0.0;
+        }
+        // To the power of 0.7, near enough, out of roots that every machine gets right to the last bit.
+        let half = (1.0 - r * r).sqrt();
+        let eighth = half.sqrt().sqrt();
+        Self::DEPTH * half * eighth * eighth.sqrt()
+    }
 }
 
 /// Height of the pavement above the road.
 pub const KERB: f64 = 0.1;
 
 impl Terrain {
+    /// Where a cat's paws end up: the ground, or the bed of a pond, or just below the surface of water too
+    /// deep to stand in.
+    pub fn floor(&self, x: f64, z: f64) -> f64 {
+        let bed = self.height(x, z) - self.dip(x, z);
+        if bed < Pond::SURFACE {
+            bed.max(Pond::SURFACE - Pond::SWIMS_AT)
+        } else {
+            bed
+        }
+    }
+    fn dip(&self, x: f64, z: f64) -> f64 {
+        let Self::Town { ponds, .. } = self else {
+            return 0.0;
+        };
+        ponds.iter().map(|p| p.dip(x, z)).fold(0.0, f64::max)
+    }
+    /// 0 on dry land, 1 where a cat has to swim.
+    pub fn wading(&self, x: f64, z: f64) -> f64 {
+        if self.dip(x, z) == 0.0 {
+            return 0.0;
+        }
+        ((Pond::SURFACE - self.floor(x, z)) / Pond::SWIMS_AT).clamp(0.0, 1.0)
+    }
+
+    /// The ground as if ponds were filled in. The renderer cuts their basins itself.
     pub fn height(&self, x: f64, z: f64) -> f64 {
-        let Self::Town { grid, parks } = self else {
+        let Self::Town { grid, parks, .. } = self else {
             return 0.0;
         };
         let d = grid.road_distance(x, z);
@@ -263,7 +328,7 @@ impl Collision {
     /// Highest surface at or below `y_max`, within `r` of a point.
     pub fn ground_within(&self, x: f64, z: f64, y_max: f64, r: f64) -> Ground {
         let mut best = Ground {
-            y: self.terrain.height(x, z),
+            y: self.terrain.floor(x, z),
             shape: None,
         };
         for shape in self.near(x, z, r) {

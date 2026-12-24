@@ -4,6 +4,7 @@ use crate::actors::{is_foe, place_of};
 use crate::client::Client;
 use crate::settings::Settings;
 use crate::ui::{AMBER, BAD, GOOD, INK};
+use std::borrow::Cow;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use catsim::cat::{LifeStage, Role};
@@ -14,9 +15,11 @@ use catsim::world::{GameEvent, SoundKind};
 pub struct Said {
     pub id: u64,
     pub who: String,
-    pub words: &'static str,
+    pub words: Cow<'static, str>,
     pub color: Color,
-    age: f32,
+    /// Seconds until it goes.
+    left: f32,
+    story: bool,
 }
 
 #[derive(Resource, Default)]
@@ -65,15 +68,35 @@ fn meaning(c: &CatView, sound: SoundKind, frame: &Frame, n: u64) -> Option<&'sta
 pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut out: ResMut<Subtitles>) {
     let now = time.elapsed_secs();
     for l in &mut out.lines {
-        l.age += time.delta_secs();
+        l.left -= time.delta_secs();
     }
     let keep = settings.subtitles && client.stage.in_game();
-    out.lines.retain(|l| keep && l.age < SHOWN);
+    out.lines.retain(|l| keep && l.left > 0.0);
     let (Some(frame), Some(me)) = (&client.frame, client.me()) else { return };
     if !keep {
         return;
     }
     let here = place_of(me);
+    for event in &client.news {
+        let GameEvent::Say { id, name, text, seconds, .. } = event else { continue };
+        // What was said before has been read by now.
+        for l in &mut out.lines {
+            l.left = l.left.min(if l.story { 1.6 } else { 0.0 });
+        }
+        let color = match client.cat(*id) {
+            _ if *id == me.id => AMBER,
+            Some(c) if is_foe(c, frame) => BAD,
+            Some(c) if c.clan == Some(frame.me.clan) => GOOD,
+            _ => INK,
+        };
+        let n = out.count;
+        out.count += 1;
+        out.lines.push(Said { id: n, who: name.clone(), words: text.clone().into(), color, left: *seconds as f32 + 0.6, story: true });
+    }
+    // Nobody talks over a scene.
+    if out.lines.iter().any(|l| l.story) {
+        return;
+    }
     for event in &client.news {
         let GameEvent::Sound { sound, id, at, .. } = event else {
             continue;
@@ -110,7 +133,7 @@ pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut
         };
         out.spoke.insert(*id, now);
         out.count += 1;
-        out.lines.push(Said { id: n, who, words, color, age: 0.0 });
+        out.lines.push(Said { id: n, who, words: words.into(), color, left: SHOWN, story: false });
         if out.lines.len() > 3 {
             out.lines.remove(0);
         }

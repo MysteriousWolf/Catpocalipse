@@ -1,7 +1,6 @@
 //! The ear of the game: tells the band what is going on, and gives every animal its voice.
 //!
-//! `catmusic` plays the music, `catsound` the animals, paws and weather. Things that have no recording yet
-//! (jumps, blows, breaking pots, horns, chewing) stay silent; [`unvoiced`] lists them.
+//! `catmusic` plays the music, `catsound` the animals, paws, things and weather.
 
 use crate::actors::{Steps, is_foe, place_of};
 use crate::camera::Eye;
@@ -18,6 +17,9 @@ pub struct Band {
     music: Option<Control>,
     #[cfg(feature = "sounds")]
     voices: Option<voices::Choir>,
+    /// Every recording and made sound, ready to play.
+    #[cfg(feature = "sounds")]
+    bank: Option<std::sync::Arc<catsound::Bank>>,
     /// Trying again would only fail again.
     broken: bool,
     danger: f32,
@@ -58,13 +60,13 @@ fn soft(x: f32) -> f32 {
 }
 
 impl Desk {
-    fn new(rate: f32, quality: u8) -> (Self, Knobs) {
+    fn new(rate: f32, quality: u8, #[cfg(feature = "sounds")] bank: std::sync::Arc<catsound::Bank>) -> (Self, Knobs) {
         let start = State { volume: 0.0, ..State::default() };
         let grade = if quality == 0 { Quality::Low } else { Quality::High };
         let (music, control) = Music::new(rate, 20_260, grade, start);
         #[cfg(feature = "sounds")]
         {
-            let (engine, sounds) = catsound::new(rate, catsound::Bank::builtin().into(), 7);
+            let (engine, sounds) = catsound::new(rate, bank, 7);
             let make_way = (control.clone(), sounds.duck());
             let volume = std::sync::Arc::default();
             let knobs = Knobs { music: control, voices: voices::Choir::new(sounds, &volume) };
@@ -150,9 +152,16 @@ pub fn open(world: &mut World) {
         return;
     }
     let quality = world.resource::<Settings>().quality;
+    #[cfg(feature = "sounds")]
+    let bank = world.resource_mut::<Band>().bank.take().unwrap_or_else(|| catsound::Bank::builtin().into());
     let mut knobs = None;
     let opened = device::open(|rate| {
-        let (desk, k) = Desk::new(rate, quality);
+        let (desk, k) = Desk::new(
+            rate,
+            quality,
+            #[cfg(feature = "sounds")]
+            bank,
+        );
         knobs = Some(k);
         desk
     });
@@ -259,18 +268,13 @@ pub fn conduct(time: Res<Time>, client: Res<Client>, streets: Res<Streets>, sett
     }
 }
 
-/// What `catsound` cannot voice yet.
-#[cfg(feature = "sounds")]
-fn unvoiced(sound: catsim::world::SoundKind) -> bool {
-    use catsim::world::SoundKind::*;
-    matches!(sound, Jump | Land | Scratch | Ability | Swipe | Grab | Honk | Eat | Squeak | Flap | Mark)
-}
-
 #[cfg(not(feature = "sounds"))]
 pub fn cues() {}
+#[cfg(not(feature = "sounds"))]
+pub fn prepare() {}
 
 #[cfg(feature = "sounds")]
-pub use voices::cues;
+pub use voices::{cues, prepare};
 
 #[cfg(feature = "sounds")]
 mod voices {
@@ -280,10 +284,11 @@ mod voices {
     use catsim::species::Species as Kind;
     use catsim::town::Cover;
     use catsim::view::CatView;
-    use catsim::world::SoundKind;
+    use catsim::world::{PreyKind, SoundKind};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
-    use catsound::{Bed, Ground, Mood, Sounds, Species, Spot, Voice};
+    use catsim::town::ItemType;
+    use catsound::{Bed, Effect, Ground, Mood, Sounds, Species, Spot, Voice};
 
     pub struct Choir {
         sounds: Sounds,
@@ -300,6 +305,49 @@ mod voices {
     }
 
     const EARSHOT: f32 = 45.0;
+    /// Breaking things carry further than voices.
+    const CRASH: f32 = 70.0;
+    const HORN: f32 = 160.0;
+
+    /// Making the sounds takes most of a second in a browser. Better while the title loads than at the first click.
+    pub fn prepare(args: Res<harness::Args>, mut band: ResMut<Band>) {
+        if !args.0.iter().any(|a| a.0 == "mute" || a.0 == "shot") {
+            band.bank = Some(catsound::Bank::builtin().into());
+        }
+    }
+
+    /// Sounds that are not voices: how much of what. `None` for voices.
+    fn thing(sound: SoundKind, v: f32) -> Option<(Effect, f32)> {
+        Some(match sound {
+            SoundKind::Jump => (Effect::Jump, v / 7.0),
+            SoundKind::Scratch => (Effect::Scratch, 0.6),
+            SoundKind::Ability => (Effect::Ability, 0.7),
+            SoundKind::Swipe => (Effect::Swipe, 0.7),
+            SoundKind::Grab => (Effect::Grab, 0.6),
+            SoundKind::Honk => (Effect::Horn, 0.9),
+            SoundKind::Eat => (Effect::Eat, 0.6),
+            SoundKind::Squeak => (Effect::Squeak, 0.7),
+            SoundKind::Flap => (Effect::Flap, 0.8),
+            SoundKind::Mark => (Effect::Mark, 0.5),
+            _ => return None,
+        })
+    }
+    fn breaking(kind: ItemType) -> Effect {
+        match kind {
+            ItemType::Pot | ItemType::Bowl | ItemType::Gnome => Effect::BreakPot,
+            ItemType::Bottle | ItemType::Greenhouse => Effect::BreakGlass,
+            ItemType::Bin | ItemType::Mailbox => Effect::BreakMetal,
+            ItemType::Box => Effect::BreakBox,
+            _ => Effect::BreakWood,
+        }
+    }
+    fn ground_at(streets: &Streets, at: Vec3) -> Ground {
+        match streets.0.footing(f64::from(at.x), f64::from(at.z)).cover {
+            Cover::Road | Cover::Pavement | Cover::Paving => Ground::Hard,
+            Cover::Gravel => Ground::Gravel,
+            _ => Ground::Grass,
+        }
+    }
 
     fn voice(c: &CatView) -> Voice {
         // Cats and dogs count years; a voice is grown at one.
@@ -352,26 +400,47 @@ mod voices {
         let silent = settings.sounds == 0 || !client.is_real || (client.pace() == 0.0);
 
         for event in &client.news {
-            let GameEvent::Sound { sound, id, .. } = event else { continue };
-            if silent || unvoiced(*sound) || *sound == SoundKind::Purr {
+            if silent {
+                break;
+            }
+            let (sound, id, at, v) = match event {
+                GameEvent::Break { item, v, .. } => {
+                    let item = &streets.0.items[*item as usize];
+                    let at = item.position() + Vec3::Y * 0.2;
+                    // No force means it lay there before the player came.
+                    if *v > 0.0 && at.distance(ear) < CRASH {
+                        choir.sounds.effect(breaking(item.kind), *v as f32 / 8.0, 1.0, spot(at));
+                    }
+                    continue;
+                }
+                GameEvent::Hit { id, v, .. } => {
+                    if let Some(c) = client.cat(*id).filter(|c| place_of(c).distance(ear) < EARSHOT) {
+                        choir.sounds.effect(Effect::Blow, *v as f32 / 20.0, c.scale as f32, spot(place_of(c)));
+                    }
+                    continue;
+                }
+                GameEvent::Sound { sound, id, at, v } => (*sound, *id, Vec3::new(at[0] as f32, at[1] as f32, at[2] as f32), *v as f32),
+                _ => continue,
+            };
+            // Mice, birds and cars are no cats, but they make a noise somewhere.
+            let c = client.cat(id);
+            let size = c.map_or(1.0, |c| c.scale as f32);
+            if at.distance(ear) > if sound == SoundKind::Honk { HORN } else { EARSHOT } {
                 continue;
             }
-            let Some(c) = client.cat(*id) else { continue };
-            let at = place_of(c);
-            if at.distance(ear) < EARSHOT {
-                let (mood, much) = mood(c, *sound);
-                let plan = choir.sounds.say(*id, &voice(c), mood, much, spot(at));
-                choir.speaking.insert(*id, plan.seconds + 0.3);
+            if sound == SoundKind::Land {
+                choir.sounds.land(ground_at(&streets, at), v, size, spot(at));
+            } else if let Some((effect, much)) = thing(sound, v) {
+                choir.sounds.effect(effect, much, size, spot(at));
+            } else if let Some(c) = c.filter(|_| sound != SoundKind::Purr) {
+                let (mood, much) = mood(c, sound);
+                let plan = choir.sounds.say(id, &voice(c), mood, much, spot(at));
+                choir.speaking.insert(id, plan.seconds + 0.3);
             }
         }
         if !silent {
             for s in steps.0.iter().filter(|s| s.at.distance(ear) < 9.0) {
-                let cover = streets.0.footing(f64::from(s.at.x), f64::from(s.at.z)).cover;
-                let ground = match cover {
-                    Cover::Road | Cover::Pavement | Cover::Paving => Ground::Hard,
-                    Cover::Gravel => Ground::Gravel,
-                    _ => Ground::Grass,
-                };
+                let ground = ground_at(&streets, s.at);
                 let c = client.cat(s.cat);
                 let sneaks = c.is_some_and(|c| c.crouch > 0.5);
                 let press = if sneaks { 0.0 } else { (s.speed / 9.0).clamp(0.05, 1.0) };
@@ -412,6 +481,16 @@ mod voices {
         }
         let out = if client.stage == Stage::Title { 0.0 } else { 1.0 };
         let rain = frame.rain as f32;
+        // Pigeons with nothing to do talk about it.
+        for p in &frame.prey {
+            let at = Vec3::new(p.x as f32, p.y as f32, p.z as f32);
+            let turn = (choir.tick / 10).wrapping_add(p.id.wrapping_mul(37)) % 90;
+            if turn == 0 && !silent && p.kind == PreyKind::Bird && p.y < 0.5 && at.distance(ear) < 20.0 {
+                choir.sounds.effect(Effect::Coo, 0.5, 1.0, spot(at));
+            }
+        }
+        let seaside = streets.0.district_at(f64::from(ear.x), f64::from(ear.z)).is_some_and(|d| d.mood == "seaside");
+        choir.sounds.bed(Bed::Waves, if seaside { 0.5 * out } else { 0.0 });
         choir.sounds.bed(Bed::Rain, rain * out);
         choir.sounds.bed(Bed::Wind, (0.12 + 0.4 * rain) * out);
     }
@@ -423,7 +502,7 @@ mod voices {
         #[test]
         fn a_meow_reaches_the_speakers_and_the_setting_silences_it() {
             let loudest = |volume: u32| {
-                let (mut desk, mut knobs) = Desk::new(48_000.0, 1);
+                let (mut desk, mut knobs) = Desk::new(48_000.0, 1, catsound::Bank::builtin().into());
                 knobs.voices.volume.store(volume, Ordering::Relaxed);
                 let cat = Voice::new(Species::Cat, 3, 1.0, 1.0);
                 knobs.voices.sounds.listen([0.0; 3], [0.0, 1.0], 0.0);

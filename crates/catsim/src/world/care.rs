@@ -39,6 +39,15 @@ impl World {
         let rain = self.weather.rain;
         let cat = &mut self.cats[i];
         cat.slowed = (cat.slowed - TICK).max(0.0);
+        cat.gesture = cat
+            .gesture
+            .map(|(g, left)| (g, left - TICK))
+            .filter(|g| g.1 > 0.0);
+        let m = &cat.motion;
+        if m.y < 0.0 && m.on_ground() {
+            let water = self.town.collision.terrain.wading(m.x, m.z);
+            cat.wet = (cat.wet + water * TICK * 0.8).min(1.0);
+        }
         let turn = (self.tick + u64::from(cat.id)).is_multiple_of(LOOKS_UP_EVERY);
         if turn && (rain > 0.0 || cat.wet > 0.0) {
             let seconds = TICK * LOOKS_UP_EVERY as f64;
@@ -73,7 +82,7 @@ impl World {
             return;
         }
         // On top of a hedge is not in it.
-        if m.y > self.town.collision.terrain.height(m.x, m.z) + 0.25 {
+        if m.y > self.town.collision.terrain.floor(m.x, m.z) + 0.25 {
             return;
         }
         let metres = hypot(m.vx, m.vz) * TICK;
@@ -174,6 +183,7 @@ impl World {
         self.cats[i].feelings.joy = 1.0;
         self.cats[o].feelings.joy = 1.0;
         if let Some(p) = self.player_of(me) {
+            self.partner_was_groomed(p, other);
             self.thank_groomer(p, o, picked);
         } else if let Some(p) = self.player_of(other)
             && picked > 0

@@ -82,7 +82,7 @@ impl World {
         // Get down from narrow tops instead of balancing forever.
         if m.on_ground()
             && route.hop_in < 0.0
-            && m.y > self.town.collision.terrain.height(m.x, m.z) + 0.3
+            && m.y > self.town.collision.terrain.floor(m.x, m.z) + 0.3
         {
             m.held = true;
             m.charge = 0.02;
@@ -108,9 +108,16 @@ impl World {
             route.points = found.unwrap_or_default();
         }
         let last = route.points.len().saturating_sub(1);
-        while route.leg < last
-            && dist(route.points[route.leg].x, route.points[route.leg].z, x, z) < 0.85
-        {
+        while route.leg < last {
+            let p = route.points[route.leg];
+            let close = if self.town.nav.is_narrow(p) {
+                0.14
+            } else {
+                0.85
+            };
+            if dist(p.x, p.z, x, z) >= close {
+                break;
+            }
             route.leg += 1;
         }
         if route.leg < last {

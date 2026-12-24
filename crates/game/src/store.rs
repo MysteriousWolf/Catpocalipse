@@ -1,6 +1,8 @@
 //! Keeps small texts between visits: files on a computer, the browser's storage on the web.
 
+/// The game with a cat of the player's own. Saves from before the story are here too.
 pub const SAVE: &str = "save";
+pub const STORY: &str = "story";
 pub const SETTINGS: &str = "settings";
 
 #[cfg(not(target_arch = "wasm32"))]

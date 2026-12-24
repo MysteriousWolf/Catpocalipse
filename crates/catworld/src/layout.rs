@@ -34,7 +34,7 @@ pub struct Layout {
 }
 impl Layout {
     pub fn new(town: Arc<Town>) -> Self {
-        let items: Vec<Item> = town.items.iter().map(|i| { let (p, s) = (i.position(), i.size()); Item { kind: i.kind, x: p.x, y: p.y, z: p.z, yaw: i.yaw as f32, w: s.x, h: s.y, d: s.z, seed: if i.kind == ItemKind::Bough { i.seed as f32 } else { (i.seed as f32).clamp(0.0, 0.9999) }, holes: vec![], turn: (i.yaw as f32).sin_cos() } }).collect();
+        let items: Vec<Item> = town.items.iter().map(|i| { let (p, s) = (i.position(), i.size()); Item { kind: i.kind, x: p.x, y: p.y, z: p.z, yaw: i.yaw as f32, w: s.x, h: s.y, d: s.z, seed: if i.kind == ItemKind::Bough { i.seed as f32 } else { (i.seed as f32).clamp(0.0, 0.9999) }, holes: i.holes.iter().map(|h| Vec3::new(h.x as f32, h.w as f32, h.h as f32)).collect(), turn: (i.yaw as f32).sin_cos() } }).collect();
         let homes = |i: usize| town.items[i].block.is_some_and(|b| town.blocks[b].kind == BlockKind::Homes); let mut paving = Vec::new(); 
         let mut add = |a: Vec2, b: Vec2, k| paving.push((a.min(b), a.max(b), k));
         for (n, i) in items.iter().enumerate() {

@@ -15,16 +15,24 @@ use catsim::protocol::ClientMsg;
 #[derive(Component)]
 pub struct MenuRoot;
 
-type Shown = (Stage, Settings, String, Option<Field>, bool);
+type Shown = (Stage, Settings, String, Option<Field>, [bool; 2]);
 
 fn blurb(client: &Client) -> String {
-    match &client.saved {
-        Some(s) => {
-            let turf = s.turf.iter().filter(|t| matches!(t, catsim::world::Holder::Me)).count();
-            format!("{} of {}. Day {}, {turf} blocks, respect {}.", s.name, s.clan, s.day + 1, s.respect)
-        }
-        None => "One cat. Sixteen blocks. No plan.".into(),
+    let mut lines = Vec::new();
+    if let Some(s) = client.story.as_ref().and_then(|s| s.story.as_ref()) {
+        lines.push(match s.mission.title() {
+            "" => "The story: act one is done. The town is yours to annoy.".to_owned(),
+            title => format!("The story: {title}"),
+        });
     }
+    if let Some(s) = &client.saved {
+        let turf = s.turf.iter().filter(|t| matches!(t, catsim::world::Holder::Me)).count();
+        lines.push(format!("{} of {}. Day {}, {turf} blocks, respect {}.", s.name, s.clan, s.day + 1, s.respect));
+    }
+    if lines.is_empty() {
+        lines.push("Sixteen blocks. Nine lives. No plan.".into());
+    }
+    lines.join("\n")
 }
 
 /// Builds the menu for the current screen whenever something on it changed.
@@ -43,7 +51,7 @@ pub fn draw(
 ) {
     let who = &client.who;
     let state = format!("{}|{}|{}|{}|{}|{}|{:?}", who.name, who.clan, who.color, who.look, who.address, client.sorry, controls.device);
-    let now = (client.stage, settings.clone(), state, client.typing, client.saved.is_some());
+    let now = (client.stage, settings.clone(), state, client.typing, [client.saved.is_some(), client.story.is_some()]);
     if shown.as_ref() == Some(&now) {
         return;
     }
@@ -96,18 +104,23 @@ pub fn draw(
                     if !client.sorry.is_empty() {
                         p.spawn(f.text(client.sorry.clone(), 16.0, BAD));
                     }
-                    if client.saved.is_some() {
-                        add(p, "Continue", Act::Continue);
+                    add(p, if client.story.is_some() { "Go on with the story" } else { "Play the story" }, Act::Story);
+                    if let Some(s) = &client.saved {
+                        add(p, &format!("Go on as {}", s.name), Act::Continue);
                     }
-                    add(p, "New game", Act::NewGame);
+                    add(p, if client.saved.is_some() { "A new cat of your own" } else { "A cat of your own" }, Act::NewGame);
                     add(p, "Join a friend's town", Act::Join);
                     add(p, "Settings", Act::ShowSettings);
                     add(p, "Keys and buttons", Act::ShowControls);
+                    if client.story.is_some() {
+                        add(p, "Start the story over", Act::StoryOver);
+                    }
                 }
-                Stage::Sure => {
+                Stage::Sure(story) => {
                     p.spawn(f.loud("Start over?", 28.0, AMBER));
-                    p.spawn(f.text("Your old cat will be forgotten. They will pretend not to care.", 17.0, INK));
-                    add(p, "Keep my cat", Act::Back);
+                    let what = if story { "Jinx will wake up hungry again, and remember nothing. So, as always." } else { "Your old cat will be forgotten. They will pretend not to care." };
+                    p.spawn(f.text(what, 17.0, INK));
+                    add(p, "Better not", Act::Back);
                     add(p, "Start over", Act::ReallyNew);
                 }
                 Stage::Create(online) => {
@@ -208,7 +221,7 @@ fn keys(device: Device) -> &'static [(&'static str, &'static str)] {
             ("Slow blink. It means love", "B"),
             ("Signature trick", "RB"),
             ("Hiss", "LB"),
-            ("Meow", "D-pad left"),
+            ("Meow, or be the other cat", "D-pad left"),
             ("Clan: come, stay, attack", "D-pad up, down, right"),
             ("Eyes of a cat", "Press right stick"),
             ("Map", "Select"),
@@ -224,6 +237,7 @@ fn keys(device: Device) -> &'static [(&'static str, &'static str)] {
             ("Slow blink. It means love", "Blink"),
             ("Signature trick", "Trick"),
             ("Lick off ticks. Hold still", "Wash"),
+            ("Be the other cat", "Swap"),
         ],
         Device::Keys => &[
             ("Walk", "W A S D"),
@@ -238,6 +252,7 @@ fn keys(device: Device) -> &'static [(&'static str, &'static str)] {
             ("Hiss", "Q"),
             ("Meow", "V"),
             ("Wash. Gets ticks off", "G"),
+            ("Be the other cat", "X"),
             ("Clan: come, stay, attack", "1  2  3"),
             ("Eyes of a cat", "T"),
             ("Map", "Tab or M"),
@@ -274,10 +289,29 @@ pub fn decide(
             Act::Continue => {
                 if let Some(save) = &client.saved {
                     client.host = Box::new(Home::resume(save));
+                    client.in_story = false;
                     start(client, &mut rig);
                 }
             }
-            Act::NewGame if client.saved.is_some() => client.go(Stage::Sure),
+            Act::StoryOver => client.go(Stage::Sure(true)),
+            Act::Story => {
+                client.host = match (&client.story, client.mission) {
+                    (_, Some(mission)) => Box::new(Home::mission(seed, mission)),
+                    (Some(save), None) => Box::new(Home::resume(save)),
+                    (None, None) => Box::new(Home::story(seed)),
+                };
+                client.in_story = true;
+                start(client, &mut rig);
+                client.save();
+            }
+            Act::ReallyNew if client.stage == Stage::Sure(true) => {
+                client.host = Box::new(Home::story(seed));
+                client.in_story = true;
+                start(client, &mut rig);
+                client.save();
+            }
+            Act::Swap => client.host.send(ClientMsg::Switch),
+            Act::NewGame if client.saved.is_some() => client.go(Stage::Sure(false)),
             Act::NewGame | Act::ReallyNew => {
                 client.go(Stage::Create(false));
                 client.host = Box::new(Home::new(seed, &client.who.join()));
@@ -285,6 +319,7 @@ pub fn decide(
             Act::Join => client.go(Stage::Create(true)),
             Act::Begin => {
                 client.host = Box::new(Home::new(seed, &client.who.join()));
+                client.in_story = false;
                 start(client, &mut rig);
                 client.save();
             }
@@ -325,10 +360,7 @@ pub fn decide(
             Act::ToTitle => {
                 client.save();
                 client.is_real = false;
-                client.host = match &client.saved {
-                    Some(save) => Box::new(Home::resume(save)),
-                    None => Box::new(Home::new(seed, &client.who.join())),
-                };
+                client.host = crate::client::backdrop(client.story.as_ref().or(client.saved.as_ref()), seed, &client.who);
                 client.go(Stage::Title);
             }
             Act::NextLook(by) => {

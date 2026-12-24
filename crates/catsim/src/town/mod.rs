@@ -94,6 +94,15 @@ impl ItemType {
     }
 }
 
+/// A gap at the foot of something, just big enough for a cat.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Hole {
+    /// Middle of it along the item's own X axis.
+    pub x: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// One thing standing in the town.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Item {
@@ -113,6 +122,8 @@ pub struct Item {
     pub seed: f64,
     /// Index in [`Town::blocks`]. `None` for things on the street between blocks.
     pub block: Option<usize>,
+    /// Gaps right through it that cats have made.
+    pub holes: Vec<Hole>,
     /// Ids of its solid parts in [`Town::collision`].
     pub shapes: Vec<u32>,
     /// Broken or toppled: not solid until it is put back.

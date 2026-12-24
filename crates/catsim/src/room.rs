@@ -86,6 +86,9 @@ impl Room {
                 }
             }
             Some(ClientMsg::Order { o }) => self.world.order(seat.player, o),
+            Some(ClientMsg::Switch) => {
+                self.world.switch(seat.player);
+            }
             _ => {}
         }
     }

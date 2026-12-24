@@ -381,7 +381,8 @@ impl Builder {
             self.strip(Strip::Hedge, (x + a, z + rim), (x + b, z + rim), 0.95, gap);
             self.strip(Strip::Hedge, (x + rim, z + a), (x + rim, z + b), 0.95, gap);
         }
-        self.item(Pond, (x - 9.0, z + 9.0), 0.0, (9.0, 0.1, 7.0), 0.0);
+        let (at, size) = pond((x, z));
+        self.item(Pond, at, 0.0, size, 0.0);
         for k in 0..26 {
             let (lx, lz) = (self.range(-19.0, 19.0), self.range(-19.0, 19.0));
             let spot = (x + lx, z + lz);
@@ -540,4 +541,9 @@ impl Builder {
         }
         self.bin((x + 5.0, z + 18.5), 0.0);
     }
+}
+
+/// Place and size of the pond in the park around a point.
+pub(super) fn pond((x, z): Spot) -> (Spot, (f64, f64, f64)) {
+    ((x - 9.0, z + 9.0), (9.0, 0.1, 7.0))
 }

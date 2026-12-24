@@ -100,7 +100,8 @@ impl World {
     /// Members of a player's clan follow its leader.
     fn leader_to_follow(&self, i: usize) -> Option<usize> {
         let clan = self.cats[i].clan.filter(|&c| is_player_clan(c))?;
-        self.index_of(self.clan(clan)?.leader?)
+        let leader = self.index_of(self.clan(clan)?.leader?)?;
+        (leader != i && !self.has_walked_out(i)).then_some(leader)
     }
 
     /// Lies knocked out, then gets up or is gone.
@@ -112,8 +113,11 @@ impl World {
         if cat.down_left > 0.0 {
             return true;
         }
-        if cat.lost || rival {
+        if cat.lost {
             return false;
+        }
+        if rival {
+            return self.slinks_off(i);
         }
         cat.health = 40.0;
         cat.morale = 0.7;
@@ -152,7 +156,7 @@ impl World {
                 .town
                 .collision
                 .terrain
-                .height(cat.motion.x, cat.motion.z);
+                .floor(cat.motion.x, cat.motion.z);
             cat.motion.mode = Mode::Ground;
         } else if cat.mind.behaviour != Behaviour::Follow {
             drives.errand = None;
@@ -246,6 +250,9 @@ impl World {
     fn look_for_trouble(&mut self, i: usize, leader: Option<usize>) {
         let cat = &self.cats[i];
         let Some(clan) = cat.clan else { return };
+        if self.sulks(i) {
+            return;
+        }
         let block = self.town.grid.block_at(cat.motion.x, cat.motion.z);
         let at_war = self
             .wars
@@ -451,10 +458,20 @@ impl World {
         let Some(leader) = leader.map(|l| self.cats[l].motion.clone()) else {
             return;
         };
+        let sulking = self.sulks(i);
         let place = self.cats[i].id % 6;
         let row = f64::from(place % 3);
-        let back = 0.8 + row * 0.55;
-        let aside = (0.45 + row * 0.25) * if place % 2 == 1 { 1.0 } else { -1.0 };
+        // A partner walks beside its friend, not behind, where it would only see a tail.
+        let beside = self.is_partner(self.cats[i].id);
+        let (back, aside) = if beside {
+            (0.2, 0.85)
+        } else {
+            (0.8 + row * 0.55, 0.45 + row * 0.25)
+        };
+        let back = back + if sulking { 4.5 } else { 0.0 };
+        let aside = aside * if place % 2 == 1 { 1.0 } else { -1.0 };
+        // It does not run round every time the other one turns on the spot.
+        let loose = if beside { 1.8 } else { 1.1 };
         let (s, c) = heading(leader.yaw);
         let goal = Point {
             x: leader.x - s * back + c * aside,
@@ -472,7 +489,7 @@ impl World {
                 self.place(i, x, 0.2, z);
             }
         }
-        if d > 1.1 || (d > 0.45 && leader.speed > 0.6) {
+        if d > loose || (d > 0.45 && leader.speed > 0.6) {
             let gait = Gait {
                 pace: (d * 0.45).clamp(0.3, 1.0),
                 run: d > 3.2,

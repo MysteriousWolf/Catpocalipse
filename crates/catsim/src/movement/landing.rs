@@ -45,7 +45,7 @@ pub fn find_ledge(
         }
         if up < -0.7 {
             over_gap = true;
-        } else if over_gap && up > -0.6 && m.y - world.terrain.height(m.x, m.z) > 0.7 {
+        } else if over_gap && up > -0.6 && m.y - world.terrain.floor(m.x, m.z) > 0.7 {
             return Some(spot(d + 0.12, h));
         }
         if up > max_up + 0.01 {

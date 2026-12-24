@@ -34,7 +34,7 @@ pub struct CarModels(pub Vec<Vec<Entity>>);
 
 /// Everything drawn for an item.
 #[derive(Resource, Default)]
-struct Drawn(HashMap<usize, Vec<Entity>>);
+pub struct Drawn(HashMap<usize, Vec<Entity>>);
 
 /// How an item stood before it fell over.
 #[derive(Component)]
@@ -86,6 +86,62 @@ pub fn open_eye(mut commands: Commands, view: Res<harness::View>, stand_ins: Res
     eye.insert(bevy::camera::Exposure { ev100: 12.5 });
 }
 
+/// Hides small things and leaves that got between the eye and the player's cat. The camera itself stays
+/// out of everything bigger.
+pub fn uncover(
+    client: Res<Client>,
+    streets: Res<Streets>,
+    drawn: Res<Drawn>,
+    eye: Query<&Transform, With<Eye>>,
+    mut places: Query<&mut Visibility>,
+    mut away: Local<Vec<usize>>,
+) {
+    let (Some(me), Ok(eye)) = (client.me(), eye.single()) else { return };
+    let cat = crate::actors::place_of(me) + Vec3::Y * 0.16;
+    let from = eye.translation;
+    let blocks = |i: &catsim::town::Item| {
+        let leafy = matches!(i.kind, ItemType::Bush | ItemType::Hedge);
+        (leafy || crate::camera::is_slim(i.kind)) && !i.broken && in_between(i, from, cat, if leafy { 0.1 } else { 0.03 })
+    };
+    let near = streets.0.items.iter().enumerate().filter(|(_, i)| (i.x - me.x).abs() < 6.0 && (i.z - me.z).abs() < 6.0);
+    let now: Vec<usize> = near.filter(|(_, i)| blocks(i)).map(|(k, _)| k).collect();
+    let mut set = |item: usize, to: Visibility| {
+        for e in drawn.0.get(&item).into_iter().flatten() {
+            if let Ok(mut v) = places.get_mut(*e) {
+                v.set_if_neq(to);
+            }
+        }
+    };
+    for k in away.iter().filter(|k| !now.contains(k) && !streets.0.items[**k].broken) {
+        set(*k, Visibility::Inherited);
+    }
+    for k in &now {
+        set(*k, Visibility::Hidden);
+    }
+    *away = now;
+}
+
+/// Whether the line from `a` to `b` passes through an item, give or take a margin.
+fn in_between(item: &catsim::town::Item, a: Vec3, b: Vec3, margin: f32) -> bool {
+    let turn = Quat::from_rotation_y(-item.yaw as f32);
+    let middle = item.position() + Vec3::Y * item.h as f32 * 0.5;
+    let half = item.size() * 0.5 + Vec3::splat(margin);
+    let (a, way) = (turn * (a - middle), turn * (b - a));
+    let (mut enter, mut leave) = (0.0f32, 1.0f32);
+    for k in 0..3 {
+        if way[k].abs() < 1e-5 {
+            if a[k].abs() > half[k] {
+                return false;
+            }
+            continue;
+        }
+        let (s, t) = ((-half[k] - a[k]) / way[k], (half[k] - a[k]) / way[k]);
+        enter = enter.max(s.min(t));
+        leave = leave.min(s.max(t));
+    }
+    enter < leave
+}
+
 /// Hides what broke, lays down what toppled, and puts it all back later.
 fn topple(
     mut commands: Commands,
@@ -130,27 +186,12 @@ fn topple(
 #[cfg(feature = "town")]
 mod real {
     use super::*;
-    use bevy::light::EnvironmentMapLight;
-    use bevy::render::render_resource::TextureUsages;
     use catworld::place::ItemRef;
     use catworld::{CatWorldPlugin, Ripples, TimeOfDay, Walkers, Weather, Wind};
 
     pub fn install(app: &mut App, town: &Arc<Town>, quality: u8) {
         app.add_plugins(CatWorldPlugin { quality, town: town.clone() })
-            .add_systems(Update, (remember, weather, walkers, ripples).after(crate::actors::act))
-            .add_systems(PostUpdate, whole_sky);
-    }
-
-    /// Bevy writes a changed picture into the old texture, but only its sharpest level. Rough things look at
-    /// the others and would stay lit by the hour the game began. Without COPY_DST it makes a new texture.
-    fn whole_sky(new: Query<&EnvironmentMapLight, Added<EnvironmentMapLight>>, mut images: ResMut<Assets<Image>>) {
-        for light in &new {
-            for map in [&light.diffuse_map, &light.specular_map] {
-                if let Some(mut image) = images.get_mut(map).filter(|i| i.data.is_some()) {
-                    image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING;
-                }
-            }
-        }
+            .add_systems(Update, (remember, weather, walkers, ripples).after(crate::actors::act));
     }
 
     fn remember(mut drawn: ResMut<Drawn>, mut cars: ResMut<CarModels>, streets: Res<Streets>, new: Query<(Entity, &ItemRef), Added<ItemRef>>) {
@@ -184,8 +225,16 @@ mod real {
         }
     }
 
-    fn walkers(actors: Query<&Actor>, mut out: ResMut<Walkers>) {
+    fn walkers(client: Res<Client>, actors: Query<&Actor>, eye: Query<&Transform, With<Eye>>, mut out: ResMut<Walkers>) {
         out.0.clear();
+        // The grass between the eye and the cat lies down too, or it would be all one sees.
+        if let (Some(me), Ok(eye)) = (client.me(), eye.single()) {
+            let cat = crate::actors::place_of(me);
+            let from = eye.translation.with_y(cat.y);
+            if from.distance(cat) < 1.8 {
+                out.0.extend([0.0, 0.25, 0.5, 0.75].map(|t| (from.lerp(cat, t) + Vec3::Y * 0.05, 0.17)));
+            }
+        }
         for a in actors.iter().filter(|a| a.distance < 25.0) {
             let (s, c) = (a.view.yaw as f32).sin_cos();
             let along = Vec3::new(s, 0.0, c) * 0.09 * a.view.scale as f32;
@@ -210,6 +259,22 @@ mod real {
                 out.add(Vec2::new(v.x as f32, v.z as f32), (0.3 + speed * 0.2).min(1.0));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bush_hides_the_cat_only_from_the_other_side() {
+        let town = Town::first(Town::DEFAULT_SEED);
+        let bush = town.items.iter().find(|i| i.kind == ItemType::Bush).expect("a bush");
+        let at = bush.position() + Vec3::Y * 0.2;
+        let (a, b) = (at - Vec3::X * 2.0, at + Vec3::X * 2.0);
+        assert!(in_between(bush, a, b, 0.0));
+        assert!(!in_between(bush, a, a + Vec3::X * 0.5, 0.0));
+        assert!(!in_between(bush, a + Vec3::Y * 4.0, b + Vec3::Y * 4.0, 0.0));
     }
 }
 

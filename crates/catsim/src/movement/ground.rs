@@ -91,7 +91,8 @@ impl Step<'_> {
             body.walk * push.amount
         };
         let coiled = if m.charge > 0.0 { 0.35 } else { 1.0 };
-        let want = pace * self.fitness.speed * coiled;
+        let water = 1.0 - 0.6 * self.world.terrain.wading(m.x, m.z);
+        let want = pace * self.fitness.speed * coiled * water;
 
         // The faster it goes, the wider it turns.
         let diff = wrap_angle(atan2(push.x, push.z) - m.yaw);

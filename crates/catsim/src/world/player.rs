@@ -53,6 +53,9 @@ pub struct Player {
     /// Names of clan cats lost for good.
     pub fallen: Vec<String>,
     pub deaths: u32,
+    /// The cat this player came with. [`cat`](Self::cat) is the one played right now.
+    pub own: u32,
+    pub duo: Option<super::Duo>,
     pub(super) interact_was_down: bool,
 }
 
@@ -116,6 +119,8 @@ impl World {
             prompt: String::new(),
             fallen: Vec::new(),
             deaths: 0,
+            own: cat,
+            duo: None,
             interact_was_down: false,
         });
         (id, i)
@@ -136,6 +141,9 @@ impl World {
         self.clans.retain(|c| c.id != clan);
         self.wars.retain(|w| !w.involves(clan));
         self.scents.wipe_clan(clan);
+        if self.story.as_ref().is_some_and(|s| s.player == id) {
+            self.end_story();
+        }
     }
 
     /// Gives the player's clan an order.
@@ -339,6 +347,9 @@ impl World {
 
     /// Comes round at home, a little worse for wear.
     fn wake_up(&mut self, p: usize, i: usize) {
+        if self.story_wakes(i) {
+            return;
+        }
         let (player, clan) = (self.players[p].id, self.players[p].clan);
         self.players[p].deaths += 1;
         self.players[p].respect = self.players[p].respect.saturating_sub(10);
@@ -380,6 +391,9 @@ impl World {
 
     /// Slow blinking at a cat that can see you builds trust (Humphrey et al. 2020).
     fn blink_at_someone(&mut self, p: usize, i: usize) {
+        if self.blink_at_partner(p, i) {
+            return;
+        }
         let me = &self.cats[i];
         let (fx, fz) = heading(me.motion.yaw);
         let sees_it = |o: &crate::cat::Cat| {
@@ -407,7 +421,7 @@ impl World {
         let me = self.cats[i].presence();
         for o in 0..self.cats.len() {
             let d = self.cats[o].distance_to(me.at.x, me.at.z);
-            if !self.cats[o].is_stray() || d > 6.0 {
+            if !self.cats[o].is_stray() || self.cats[o].truce || d > 6.0 {
                 continue;
             }
             let stray = &mut self.cats[o];
@@ -465,7 +479,7 @@ impl World {
             cat.feelings.fear = 0.0;
             cat.feelings.joy = 1.0;
         }
-        if trust >= 100.0 {
+        if trust >= 100.0 && !cat.truce {
             self.recruit(p, o);
         }
     }
@@ -516,6 +530,9 @@ impl World {
     }
 
     fn check_mission(&mut self, p: usize) {
+        if self.story_is_on() {
+            return;
+        }
         let player = &self.players[p];
         let Some(mission) = MISSIONS.get(player.mission) else {
             return;

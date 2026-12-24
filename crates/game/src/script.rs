@@ -1,5 +1,6 @@
 //! A player made of code, for checks and pictures: `--script tour` plays by itself.
 //!
+//! `--script story` goes where the story points.
 //! `--script dogs` walks up to the nearest dog.
 //! `--script tour` shows a minute of everything: menus, a walk, a run, a leap, a bin, a stray, the map.
 //! With `--shot`, frames that no picture needs are not drawn, or a minute would take an hour.
@@ -24,6 +25,8 @@ enum Goal {
     Post,
     /// Up to the nearest dog, against all advice.
     Dog,
+    /// Wherever the story points, and whatever it wants there.
+    Story,
     /// Straight on, at full speed.
     Run,
 }
@@ -43,6 +46,9 @@ const TOUR: [(f32, Goal); 8] = [
 /// `--script dogs`.
 const DOGS: [(f32, Goal); 2] = [(0.0, Goal::Sit), (2.0, Goal::Dog)];
 
+/// `--script story`, best with `--mission`.
+const STORY: [(f32, Goal); 1] = [(0.0, Goal::Story)];
+
 #[derive(Resource, Default)]
 pub struct Tour {
     on: bool,
@@ -61,6 +67,7 @@ pub fn start(args: Res<Args>, mut tour: ResMut<Tour>, mut controls: ResMut<Contr
     tour.plan = match args.get("script") {
         Some("tour") => &TOUR,
         Some("dogs") => &DOGS,
+        Some("story") => &STORY,
         _ => &[],
     };
     tour.on = !tour.plan.is_empty();
@@ -68,7 +75,8 @@ pub fn start(args: Res<Args>, mut tour: ResMut<Tour>, mut controls: ResMut<Contr
         controls.device = crate::input::Device::Touch;
     }
     if tour.on || args.has("play") {
-        say.write(Pressed(if args.has("join") { Act::JoinNow } else { Act::Begin }));
+        let story = args.has("mission") || args.get("script") == Some("story");
+        say.write(Pressed(if args.has("join") { Act::JoinNow } else if story { Act::Story } else { Act::Begin }));
     }
     match args.get("screen") {
         Some("settings") => _ = say.write(Pressed(Act::ShowSettings)),
@@ -123,6 +131,13 @@ pub fn drive(
         Goal::Post => nearest(&mut streets.0.blocks.iter().enumerate().filter(|(b, _)| frame.turf[*b].owner.is_none()).flat_map(|(b, k)| {
             k.posts.iter().zip(frame.turf[b].marks).filter(|(_, m)| *m != Some(frame.me.clan)).map(|(p, _)| Vec3::new(p.x as f32, 0.0, p.z as f32))
         })),
+        Goal::Story => {
+            let story = frame.me.story.as_ref();
+            // Whoever is angry comes first.
+            let foes = frame.cats.iter().filter(|c| crate::actors::is_foe(c, frame) && c.feelings.anger > 0.5 && c.look == Some(me.id));
+            nearest(&mut foes.map(crate::actors::place_of).filter(|p| p.distance(here) < 6.0))
+                .or(story.and_then(|s| s.goal).map(|g| Vec3::new(g[0] as f32, g[1] as f32, g[2] as f32)))
+        }
         Goal::Run => Some(here + Vec3::new(rig.yaw.sin(), 0.0, rig.yaw.cos()) * 9.0),
     };
     let mut input = PlayerInput::default();
@@ -133,6 +148,7 @@ pub fn drive(
             Goal::Stray => 1.7,
             Goal::Post => 0.5,
             Goal::Dog => 1.4,
+            Goal::Story => 0.5,
             Goal::Thing(ItemType::Bin) if frame.loot.is_empty() => 0.6,
             _ => 0.35,
         };
@@ -183,6 +199,10 @@ pub fn drive(
                     input.interact = beat(1.1);
                 }
                 Goal::Dog => {}
+                Goal::Story => {
+                    input.interact = !frame.me.prompt.is_empty() && beat(0.9);
+                    input.attack = beat(0.4) && frame.me.prompt.is_empty();
+                }
                 _ => input.interact = true,
             }
         }

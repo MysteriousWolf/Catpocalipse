@@ -15,8 +15,8 @@ use catsim::ability::AbilityKind;
 use catsim::cat::Role;
 use catsim::missions::MISSIONS;
 use catsim::town::{ItemType, Town};
-use catsim::view::Frame;
-use catsim::world::{GameEvent, Order, Tone};
+use catsim::view::{Frame, PartnerView};
+use catsim::world::{GameEvent, Order, PartnerMood, Tone};
 
 pub fn rgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -31,6 +31,7 @@ pub enum Words {
     Clan,
     Condition,
     Ability,
+    Partner,
     MapTitle,
     MapLegend,
     MapNow,
@@ -62,6 +63,20 @@ pub enum Bar {
     Ability,
     Mark,
 }
+/// Points at where the story, or a sulking friend, wants the player.
+#[derive(Component)]
+pub struct Marker;
+#[derive(Component)]
+pub struct MarkerText;
+/// The same on the map.
+#[derive(Component)]
+pub struct MapMarker;
+/// The name of a mission, big, for a moment.
+#[derive(Component)]
+pub struct Banner(f32);
+/// Only there when there is a duo.
+#[derive(Component)]
+pub struct ForTwo;
 #[derive(Component)]
 pub struct HudRoot;
 #[derive(Component)]
@@ -141,6 +156,7 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, streets: Res<Streets>, m
                     });
             });
             p.spawn(Node { max_width: px(165.0), ..default() }).with_child((Words::Condition, f.text("", 15.0, BAD)));
+            p.spawn((ForTwo, Node { max_width: px(165.0), display: Display::None, ..default() })).with_child((Words::Partner, f.text("", 15.0, GOOD)));
         });
         // The job, top right.
         let (back, corners) = card();
@@ -158,6 +174,10 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, streets: Res<Streets>, m
             p.spawn((PromptBox, Node { padding: pad(12.0, 5.0), border_radius: corners, ..default() }, back)).with_child((Words::Prompt, f.loud("", 19.0, INK)));
             p.spawn((TalkList, Node { align_items: AlignItems::Center, ..column(3.0) }));
         });
+        p.spawn((Marker, Node { position_type: PositionType::Absolute, align_items: AlignItems::Center, width: px(60.0), ..column(3.0) }, Visibility::Hidden)).with_children(|p| {
+            p.spawn((Node { width: px(11.0), height: px(11.0), border: UiRect::all(px(1.5)), ..default() }, UiTransform::from_rotation(Rot2::degrees(45.0)), BackgroundColor(AMBER), BorderColor::all(Color::BLACK)));
+            p.spawn((MarkerText, f.loud("", 14.0, AMBER), TextShadow { offset: Vec2::splat(1.0), color: Color::BLACK }));
+        });
         for i in 0..TAGS {
             p.spawn((Tag(i), Node { position_type: PositionType::Absolute, align_items: AlignItems::Center, width: px(120.0), ..column(2.0) }, Visibility::Hidden)).with_children(|p| {
                 p.spawn((f.loud("", 15.0, INK), TextLayout::new(Justify::Center, LineBreak::NoWrap), TextShadow { offset: Vec2::splat(1.0), color: Color::BLACK }));
@@ -171,7 +191,6 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, streets: Res<Streets>, m
     // The map.
     let picture = images.add(picture(&streets.0));
     commands.spawn((MapRoot, Part::Sheet, Scrolls, Node { justify_content: JustifyContent::Center, align_items: AlignItems::Center, column_gap: px(14.0), ..full() }, BackgroundColor(Color::srgba(0.03, 0.03, 0.045, 0.86)), GlobalZIndex(5), Visibility::Hidden)).with_children(|p| {
-        let grid = &streets.0.grid;
         let (gx, gz) = (reach(&streets.0), reach(&streets.0));
         p.spawn((Part::Chart, Node { width: px(MAP), height: px(MAP), flex_shrink: 0.0, border_radius: BorderRadius::all(px(8.0)), overflow: Overflow::clip(), ..default() }, ImageNode::new(picture))).with_children(|p| {
             for (i, b) in streets.0.blocks.iter().enumerate() {
@@ -183,8 +202,8 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, streets: Res<Streets>, m
             for i in 0..DOTS {
                 p.spawn((Dot(i), Node { position_type: PositionType::Absolute, width: px(8.0), height: px(8.0), border: UiRect::all(px(1.0)), border_radius: BorderRadius::all(px(5.0)), ..default() }, BackgroundColor(INK), BorderColor::all(Color::BLACK), Visibility::Hidden));
             }
+            p.spawn((MapMarker, Node { position_type: PositionType::Absolute, width: px(11.0), height: px(11.0), border: UiRect::all(px(1.5)), ..default() }, UiTransform::from_rotation(Rot2::degrees(45.0)), BackgroundColor(AMBER), BorderColor::all(Color::BLACK), Visibility::Hidden));
         });
-        let _ = grid;
         p.spawn(Node { width: px(250.0), ..column(7.0) }).with_children(|p| {
             p.spawn((Words::MapTitle, f.loud("", 24.0, AMBER)));
             p.spawn((Words::MapNow, f.text("", 16.0, INK)));
@@ -218,10 +237,15 @@ fn thumbs(p: &mut ChildSpawnerCommands, f: &Fonts) {
             (Thumb::Hiss, "Hiss", 44.0, 12.0, 158.0),
             (Thumb::Meow, "Meow", 44.0, 64.0, 150.0),
             (Thumb::Wash, "Wash", 44.0, 114.0, 128.0),
+            (Thumb::Swap, "Swap", 44.0, 166.0, 122.0),
         ];
         p.spawn((Part::Keys, Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() })).with_children(|p| {
             for (thumb, name, size, right, bottom) in keys {
-                p.spawn((Press(Act::Hold(thumb)), Node { right: px(right), bottom: px(bottom), ..round(size) }, BackgroundColor(SHADE))).with_child(f.loud(name, 15.0, INK));
+                let mut key = p.spawn((Press(Act::Hold(thumb)), Node { right: px(right), bottom: px(bottom), ..round(size) }, BackgroundColor(SHADE)));
+                key.with_child(f.loud(name, 15.0, INK));
+                if thumb == Thumb::Swap {
+                    key.insert(ForTwo);
+                }
             }
         });
         for (act, name, part) in [(Act::Pause, "Pause", Part::Pause), (Act::Map, "Map", Part::Map)] {
@@ -314,6 +338,19 @@ fn condition(client: &Client, frame: &Frame) -> String {
     all.join("\n")
 }
 
+/// How the other half of the duo is doing, in one line.
+fn partner(p: &PartnerView, device: Device) -> String {
+    let swap = key(device, "[X]", "(D-pad left)", "");
+    let state = match p.mood {
+        _ if p.health <= 0.0 => return format!("{} is down!", p.name),
+        PartnerMood::Fond => "likes you. Do not mention it.",
+        PartnerMood::Fine => "is with you.",
+        PartnerMood::Sulking => return format!("{} is sulking. Blink slowly. Bring food.", p.name),
+        PartnerMood::Gone => return format!("{} walked out. Go and make up.", p.name),
+    };
+    format!("{} {state} {swap}", p.name)
+}
+
 fn legend(frame: &Frame) -> String {
     let of = |id: u32| frame.turf.iter().filter(|t| t.owner == Some(id)).count();
     let mut out = String::new();
@@ -350,6 +387,7 @@ pub fn write(
 ) {
     let (Some(frame), Some(me)) = (&client.frame, client.me()) else { return };
     let mission = MISSIONS.get(frame.me.mission);
+    let story = frame.me.story.as_ref();
     let device = controls.device;
     let prompt = if me.mode == catsim::movement::Mode::Down {
         "Down, not out. Give it a moment.".to_owned()
@@ -362,6 +400,9 @@ pub fn write(
     for (which, mut text) in &mut words {
         let new = match which {
             Words::Prompt => prompt.clone(),
+            Words::MissionTitle if story.is_some() => story.map_or(String::new(), |s| s.title.clone()),
+            Words::MissionText if story.is_some() => story.map_or(String::new(), |s| s.task.clone()),
+            Words::Partner => client.partner().map_or(String::new(), |p| partner(p, device)),
             Words::MissionTitle => match (mission, frame.me.progress) {
                 (Some(m), Some((done, all))) if all > 1 => format!("{}  {done}/{all}", m.title),
                 (Some(m), _) => m.title.to_owned(),
@@ -398,7 +439,7 @@ pub fn write(
                 } else {
                     "dry"
                 };
-                let job = mission.map_or("", |m| m.text);
+                let job = story.map_or(mission.map_or("", |m| m.text), |s| &s.task);
                 format!("{district}. {h:02}:{m:02} and {sky}.\n{job}")
             }
             Words::MapLegend => legend(frame),
@@ -506,8 +547,9 @@ pub fn arrange(
 pub fn tidy(
     time: Res<Time>,
     client: Res<Client>,
-    mut gauges: Query<(&Gauge, &mut Node), Without<Brief>>,
-    mut brief: Query<&mut Node, With<Brief>>,
+    mut gauges: Query<(&Gauge, &mut Node), (Without<Brief>, Without<ForTwo>)>,
+    mut brief: Query<&mut Node, (With<Brief>, Without<ForTwo>)>,
+    mut for_two: Query<&mut Node, (With<ForTwo>, Without<Gauge>)>,
     mut news: Local<(usize, f32)>,
     mut calm: Local<[f32; 3]>,
 ) {
@@ -527,7 +569,10 @@ pub fn tidy(
     }
     news.1 += dt;
     for mut node in &mut brief {
-        show(&mut node, news.1 < 10.0);
+        show(&mut node, news.1 < 10.0 || frame.me.story.is_some());
+    }
+    for mut node in &mut for_two {
+        show(&mut node, frame.me.partner.is_some());
     }
     let matter = [me.health < 99.0, me.stamina < 0.98, me.hunger > 0.6];
     for (c, m) in calm.iter_mut().zip(matter) {
@@ -614,10 +659,85 @@ pub fn talk(mut commands: Commands, fonts: Res<Fonts>, subtitles: Res<Subtitles>
             .spawn((Line(l.id), Node { padding: pad(10.0, 3.0), column_gap: px(7.0), border_radius: corners, ..default() }, back))
             .with_children(|p| {
                 p.spawn((fonts.loud(format!("{}:", l.who), 18.0, l.color), Node { flex_shrink: 0.0, ..default() }));
-                p.spawn(fonts.text(l.words, 18.0, INK));
+                p.spawn(fonts.text(l.words.clone(), 18.0, INK));
             })
             .id();
         commands.entity(list).add_child(entity);
+    }
+}
+
+/// The name of a mission as it begins.
+pub fn title(mut commands: Commands, time: Res<Time>, fonts: Res<Fonts>, client: Res<Client>, mut old: Query<(Entity, &mut Banner)>) {
+    for (entity, mut b) in &mut old {
+        b.0 += time.delta_secs();
+        if b.0 > 4.0 || !client.stage.in_game() {
+            commands.entity(entity).despawn();
+        }
+    }
+    let new = client.news.iter().rev().find_map(|e| match e {
+        GameEvent::Title { text, .. } => Some(text),
+        _ => None,
+    });
+    let Some(text) = new.filter(|_| client.stage.in_game()) else { return };
+    for (entity, _) in &old {
+        commands.entity(entity).try_despawn();
+    }
+    let place = Node { width: Val::Percent(100.0), justify_content: JustifyContent::Center, top: Val::Percent(30.0), padding: pad(20.0, 0.0), position_type: PositionType::Absolute, ..default() };
+    let look = (fonts.loud(text.clone(), 40.0, AMBER), TextLayout::justify(Justify::Center), TextShadow { offset: Vec2::splat(2.0), color: Color::BLACK });
+    commands.spawn((Banner(0.0), place, children![look]));
+}
+
+/// Where the player should go: on the thing itself, or at the edge of the screen towards it.
+#[allow(clippy::type_complexity)]
+pub fn goal(
+    client: Res<Client>,
+    streets: Res<Streets>,
+    scale: Res<UiScale>,
+    windows: Query<&Window>,
+    args: Res<harness::Args>,
+    eye: Query<(&Camera, &Transform), With<Eye>>,
+    mut marker: Query<(&mut Node, &mut Visibility), (With<Marker>, Without<MapMarker>)>,
+    mut on_map: Query<(&mut Node, &mut Visibility), (With<MapMarker>, Without<Marker>)>,
+    mut words: Query<&mut Text, With<MarkerText>>,
+) {
+    let (Some(frame), Some(me), Ok((camera, place))) = (&client.frame, client.me(), eye.single()) else { return };
+    let gone = client.partner().filter(|p| p.mood == PartnerMood::Gone).map(|p| p.at);
+    let goal = frame.me.story.as_ref().and_then(|s| s.goal).or(gone);
+    let goal = goal.map(|g| Vec3::new(g[0] as f32, g[1] as f32, g[2] as f32));
+    for (mut node, mut seen) in &mut on_map {
+        seen.set_if_neq(if goal.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        if let Some(g) = goal {
+            let r = reach(&streets.0);
+            node.left = Val::Percent((g.x / r * 0.5 + 0.5) * 100.0);
+            node.top = Val::Percent((g.z / r * 0.5 + 0.5) * 100.0);
+        }
+    }
+    let Ok((mut node, mut seen)) = marker.single_mut() else { return };
+    let far = goal.map_or(0.0, |g| g.distance(crate::actors::place_of(me)));
+    let Some(goal) = goal.filter(|_| client.stage == Stage::Play && far > 1.6) else {
+        seen.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    seen.set_if_neq(Visibility::Inherited);
+    let screen = crate::ui::screen(&windows, &args) / scale.0;
+    let up = goal + Vec3::Y * (0.55 + far * 0.02);
+    let ahead = (up - place.translation).dot(*place.forward()) > 0.1;
+    let shown = camera.world_to_viewport(&GlobalTransform::from(*place), up).ok().filter(|_| ahead).map(|p| p / scale.0);
+    let edge = Vec2::new(34.0, 60.0);
+    let inside = |p: &Vec2| p.x > edge.x && p.x < screen.x - edge.x && p.y > edge.y && p.y < screen.y - edge.y;
+    let at = shown.filter(inside).unwrap_or_else(|| {
+        // Off the picture: at the side to turn to.
+        let to = (up - place.translation).normalize_or_zero();
+        let right = to.dot(*place.right());
+        let x = if ahead { screen.x * (0.5 + right * 0.9) } else { screen.x * (0.5 + right.signum()) };
+        Vec2::new(x.clamp(edge.x, screen.x - edge.x), shown.map_or(screen.y * 0.45, |p| p.y).clamp(edge.y, screen.y - edge.y))
+    });
+    (node.left, node.top) = (px(at.x - 30.0), px(at.y - 14.0));
+    for mut t in &mut words {
+        let new = format!("{far:.0} m");
+        if t.0 != new {
+            t.0 = new;
+        }
     }
 }
 
@@ -636,7 +756,7 @@ pub fn tags(
     let mut near: Vec<_> = frame
         .cats
         .iter()
-        .filter(|c| c.id != me.id && c.mode != catsim::movement::Mode::Down)
+        .filter(|c| c.id != me.id && !c.truce && c.mode != catsim::movement::Mode::Down)
         .filter_map(|c| {
             let d = crate::actors::place_of(c).distance(at);
             let foe = is_foe(c, frame);

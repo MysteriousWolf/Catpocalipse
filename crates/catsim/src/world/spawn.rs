@@ -120,7 +120,7 @@ impl World {
             r.range(0.0, 0.003)
         };
         let strength = r.range(0.75, 1.15);
-        let y = self.town.collision.terrain.height(at.x, at.z);
+        let y = self.town.collision.terrain.floor(at.x, at.z);
         let motion = Motion::new(at.x, y, at.z, r.range(-3.0, 3.0));
         let mind = Mind::new(at, r.range(0.0, 6.0), r.side(), r.range(0.0, 0.3));
         let is_rival = who.clan.is_some_and(|c| !super::is_player_clan(c));
@@ -160,6 +160,9 @@ impl World {
                 nature.care
             },
             tending: None,
+            gesture: None,
+            truce: false,
+            floor: 0.0,
             ability: None,
             slowed: 0.0,
             posture: Posture::Stand,

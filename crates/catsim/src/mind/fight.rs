@@ -1,4 +1,5 @@
 use super::travel::{Gait, walk};
+use crate::ability::AbilityKind;
 use crate::cat::{Act, Posture};
 use crate::math::{PI, Point, atan2, heading, wrap_angle};
 use crate::movement::{Steer, TICK};
@@ -18,6 +19,13 @@ impl World {
             }
             return;
         };
+        if self.cats[i].health < 60.0
+            && self.cats[i]
+                .ability
+                .is_some_and(|a| a.kind == AbilityKind::Unshakable)
+        {
+            self.use_ability(i);
+        }
         let foe = &self.cats[f];
         let (foe_id, to) = (foe.id, foe.motion.clone());
         let cat = &mut self.cats[i];

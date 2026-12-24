@@ -57,6 +57,12 @@ fn past_dead(v: Vec2) -> Vec2 {
     }
 }
 
+/// Mouse travel in pixels, without the leaps some browsers report while the mouse is caught.
+fn hand(moved: Vec2, dt: f32) -> Vec2 {
+    let fastest = 150.0 + 9000.0 * dt;
+    if moved.length() > fastest { Vec2::ZERO } else { moved.clamp_length_max(400.0) }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn gather(
     time: Res<Time<Real>>,
@@ -72,7 +78,7 @@ pub fn gather(
     windows: Query<&Window>,
     mut nav: ResMut<Nav>,
     mut out: ResMut<Controls>,
-    mut held: Local<f32>,
+    mut held: Local<(u32, f32)>,
     mut say: MessageWriter<Pressed>,
 ) {
     use KeyCode::*;
@@ -131,6 +137,13 @@ pub fn gather(
         }
     }
 
+    // Nobody needs to meow on a gamepad as badly as they need the other cat.
+    let paired = client.partner().is_some();
+    let swap = tapped(&[KeyX]) || (paired && pad_tap(GamepadButton::DPadLeft)) || (pointers.held.contains(&Thumb::Swap) && !client.thumbs_before.contains(&Thumb::Swap));
+    if swap && paired {
+        say.write(Pressed(Act::Swap));
+    }
+
     // Steering.
     let axis = |plus: &[KeyCode], minus: &[KeyCode]| f32::from(u8::from(down(plus))) - f32::from(u8::from(down(minus)));
     let mut steer = Vec2::new(axis(&[KeyD, ArrowRight], &[KeyA, ArrowLeft]), axis(&[KeyW, ArrowUp], &[KeyS, ArrowDown]));
@@ -142,10 +155,12 @@ pub fn gather(
         look += v * v.length() * Vec2::new(3.4, -2.4) * time.delta_secs();
     }
     let locked = cursor.iter().any(|c| c.grab_mode != CursorGrabMode::None);
-    // Taking hold of the mouse makes it jump once.
-    *held = if locked { *held + time.delta_secs() } else { 0.0 };
-    if *held > 0.15 || mouse.pressed(MouseButton::Middle) {
-        look += motion.delta.clamp_length_max(400.0) * Vec2::new(0.0024, 0.0021);
+    // Taking hold of the mouse makes it jump, a few frames later when the browser gets round to it. A slow
+    // computer spends more than the wait on one frame, so frames count as well as seconds.
+    let dt = time.delta_secs();
+    *held = if locked && browser_holds() { (held.0 + 1, held.1 + dt.min(0.05)) } else { (0, 0.0) };
+    if held.0 > 3 && held.1 > 0.15 || mouse.pressed(MouseButton::Middle) {
+        look += hand(motion.delta, dt) * Vec2::new(0.0024, 0.0021);
     }
 
     // Thumbs: the left one walks, the right one looks.
@@ -179,7 +194,7 @@ pub fn gather(
     i.attack = (locked && mouse.just_pressed(MouseButton::Left)) || tapped(&[KeyJ]) || pad_tap(GamepadButton::West) || new(Thumb::Swipe);
     i.hiss = tapped(&[KeyQ]) || pad_tap(GamepadButton::LeftTrigger) || new(Thumb::Hiss);
     i.blink = tapped(&[KeyF]) || pad_tap(GamepadButton::East) || new(Thumb::Blink);
-    i.meow = tapped(&[KeyV]) || pad_tap(GamepadButton::DPadLeft) || new(Thumb::Meow);
+    i.meow = tapped(&[KeyV]) || (!paired && pad_tap(GamepadButton::DPadLeft)) || new(Thumb::Meow);
     i.groom = tapped(&[KeyG]) || pad_tap(GamepadButton::Mode) || new(Thumb::Wash);
     i.ability = tapped(&[KeyR]) || pad_tap(GamepadButton::RightTrigger) || new(Thumb::Ability);
     out.flip_view = tapped(&[KeyT]) || pad_tap(GamepadButton::RightThumb);
@@ -196,7 +211,6 @@ pub fn gather(
     out.zoom = -wheel.delta.y * step;
 }
 
-/// Catches the mouse while playing, on a click. Losing it, as Escape does in a browser, pauses.
 /// Whether the browser really holds the mouse. It takes its time, may refuse, and lets go at Escape
 /// without telling the page about the key.
 #[cfg(target_arch = "wasm32")]
@@ -208,6 +222,7 @@ fn browser_holds() -> bool {
     true
 }
 
+/// Catches the mouse while playing, on a click. Losing it, as Escape does in a browser, pauses.
 pub fn mouse_lock(
     time: Res<Time<Real>>,
     // Seconds spent waiting for the browser; none once it holds.
@@ -261,5 +276,20 @@ pub fn mouse_lock(
         cursor.visible = false;
         *waiting = Some(0.0);
         *had = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_leap_of_the_caught_mouse_does_not_turn_the_view() {
+        assert_eq!(hand(Vec2::new(-300.0, -400.0), 1.0 / 60.0), Vec2::ZERO);
+        let flick = Vec2::new(90.0, 20.0);
+        assert_eq!(hand(flick, 1.0 / 60.0), flick);
+        // A slow frame holds more of the same movement.
+        let slow = Vec2::new(380.0, 0.0);
+        assert_eq!(hand(slow, 0.1), slow);
     }
 }

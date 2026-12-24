@@ -1,12 +1,12 @@
 //! What one player may see of the world. Local and hosted play both draw exactly this.
 
 use crate::ability::{Ability, AbilityKind};
-use crate::cat::{Action, Care, Feelings, Food, Pose, Posture, Role, Scar, Traits};
+use crate::cat::{Action, Care, Feelings, Food, Gesture, Pose, Posture, Role, Scar, Traits};
 use crate::math::dist2;
 use crate::missions::Stats;
 use crate::movement::{Fitness, Mode};
 use crate::species::Species;
-use crate::world::{Car, Clan, GameEvent, Loot, Order, Prey, War, World};
+use crate::world::{Car, Clan, GameEvent, Loot, Order, PartnerMood, Prey, War, World};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,6 +52,9 @@ pub struct CatView {
     pub care: Care,
     /// Whom it is grooming.
     pub tending: Option<u32>,
+    pub gesture: Option<Gesture>,
+    /// Will not fight, and nobody fights it.
+    pub truce: bool,
     /// The ability it is using right now.
     pub power: Option<AbilityKind>,
 }
@@ -84,6 +87,31 @@ pub struct MeView {
     pub ability: Option<Ability>,
     /// What a client needs to predict its own cat, besides the motion.
     pub fitness: Fitness,
+    /// Only in the story, and only while it wants something.
+    pub story: Option<StoryView>,
+    /// The other half of the duo.
+    pub partner: Option<PartnerView>,
+}
+
+/// What the story wants from the player now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoryView {
+    pub title: String,
+    pub task: String,
+    /// Where to go.
+    pub goal: Option<[f64; 3]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartnerView {
+    pub id: u32,
+    pub name: String,
+    pub health: f64,
+    /// 0..100: what it thinks of the player.
+    pub regard: f64,
+    pub mood: PartnerMood,
+    /// Where it is, however far away.
+    pub at: [f64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -155,6 +183,8 @@ pub fn frame_for(world: &World, player: u32, blend: f64, radius: Option<f64>) ->
                 wet: c.wet,
                 care: c.care,
                 tending: c.tending,
+                gesture: c.gesture.map(|g| g.0),
+                truce: c.truce,
                 power: c.ability.filter(|a| a.active).map(|a| a.kind),
             }
         });
@@ -198,6 +228,8 @@ pub fn frame_for(world: &World, player: u32, blend: f64, radius: Option<f64>) ->
             traits: me.traits.clone(),
             ability: me.ability,
             fitness: me.fitness(),
+            story: world.story_view(player),
+            partner: world.partner_view(p),
         },
         time: world.time,
         rain: world.weather.rain,

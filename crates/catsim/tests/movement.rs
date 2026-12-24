@@ -195,9 +195,10 @@ fn fits_under_a_car_only_when_crouched() {
     assert!(m.z > 1.3);
 }
 
-/// A run through the real town. Its end point was recorded from the TypeScript game.
+/// A run through the real town, to notice any change in how cats move. It matched the TypeScript game to
+/// six decimals until hops onto something right in front of the cat were fixed; this is the end point since.
 #[test]
-fn moves_exactly_like_the_original() {
+fn moves_exactly_as_before() {
     let town = Town::first(9);
     let body = &Species::Cat.data().body;
     let mut m = Motion::new(10.0, 0.0, 10.0, 0.0);
@@ -220,18 +221,17 @@ fn moves_exactly_like_the_original() {
             &mut events,
         );
     }
+    let now = [m.x, m.y, m.z, m.yaw, m.speed, m.stamina];
+    println!("{now:?}");
     let expected = [
-        10.848984038344852,
-        1.098236111111111,
-        6.513064363922052,
-        1.3021193380573277,
-        1.7649333902862658,
+        6.892657786964943,
+        0.998236111111111,
+        0.5856863252736426,
+        1.3022091348117733,
+        2.402242479360413,
         0.0145,
     ];
-    for (value, golden) in [m.x, m.y, m.z, m.yaw, m.speed, m.stamina]
-        .into_iter()
-        .zip(expected)
-    {
+    for (value, golden) in now.into_iter().zip(expected) {
         assert!((value - golden).abs() < 1e-6, "{value} is not {golden}");
     }
 }
@@ -276,15 +276,53 @@ fn gets_over_thin_fences_instead_of_bouncing_on_the_edge() {
             let mut world = Collision::default();
             world.add_box(0.0, 1.2, (3.0, 0.035), (0.0, height), Material::Wood);
             let mut m = cat();
-            let steer = |jump| Steer { x: sin(angle), z: cos(angle), sprint: true, crouch: false, jump };
+            let steer = |jump| Steer {
+                x: sin(angle),
+                z: cos(angle),
+                sprint: true,
+                crouch: false,
+                jump,
+            };
             let mut mantles = 0;
             for charge in [0.3, 1.5] {
                 let mut events = run(&world, &mut m, steer(true), charge);
                 events.extend(run(&world, &mut m, steer(false), 1.5));
                 mantles += events.iter().filter(|e| **e == MoveEvent::Mantle).count();
             }
-            assert!(m.z > 1.5, "{height} m at {angle}: still at {:.2} after {:.1} m", m.z, away(m.x, m.z));
-            assert!(mantles <= 2, "{height} m at {angle}: hauled itself up {mantles} times");
+            assert!(
+                m.z > 1.5,
+                "{height} m at {angle}: still at {:.2} after {:.1} m",
+                m.z,
+                away(m.x, m.z)
+            );
+            assert!(
+                mantles <= 2,
+                "{height} m at {angle}: hauled itself up {mantles} times"
+            );
         }
+    }
+}
+
+#[test]
+fn hops_onto_a_hedge_from_right_in_front_of_it() {
+    for gap in [0.1, 0.12, 0.2, 0.5] {
+        let world = wall(0.95, Material::Leaf);
+        let mut m = cat();
+        m.z = 0.7 - gap;
+        let ahead = Steer {
+            z: 1.0,
+            ..Steer::default()
+        };
+        run(
+            &world,
+            &mut m,
+            Steer {
+                jump: true,
+                ..ahead
+            },
+            0.5,
+        );
+        run_until(&world, &mut m, ahead, 1.2, |m| m.on_ground() && m.y > 0.9);
+        assert!(m.y > 0.9, "from {gap} m away: {:?}", (m.z, m.y));
     }
 }

@@ -61,12 +61,18 @@ pub enum Thumb {
     Hiss,
     Meow,
     Wash,
+    Swap,
 }
 
 /// What pressing something does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
     Continue,
+    /// Go on with the story, or begin it.
+    Story,
+    StoryOver,
+    /// Play the other half of the duo.
+    Swap,
     NewGame,
     ReallyNew,
     Begin,

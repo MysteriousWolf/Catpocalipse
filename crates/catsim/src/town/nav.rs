@@ -1,8 +1,8 @@
 use super::Grid;
 use crate::collision::Collision;
-use crate::math::Point;
+use crate::math::{Point, dist2};
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 
 /// Coarse walkability in 1 m cells, for routes. Cost 1 is free, more is slower, 0 is blocked.
 #[derive(Clone, Debug)]
@@ -11,6 +11,8 @@ pub struct Nav {
     columns: usize,
     rows: usize,
     cost: Vec<u8>,
+    /// Where to go in and out of each hole in a hedge, by cell.
+    holes: BTreeMap<u32, [Point; 2]>,
     // Kept between searches to save clearing them: only cells marked with the current run count.
     best: Vec<f32>,
     from: Vec<u32>,
@@ -57,6 +59,7 @@ impl Nav {
             columns,
             rows,
             cost: vec![0; n],
+            holes: BTreeMap::new(),
             best: vec![0.0; n],
             from: vec![START; n],
             mark: vec![0; n],
@@ -92,10 +95,16 @@ impl Nav {
             .filter(|s| s.bottom <= 0.5)
             .filter_map(|s| s.top_at(x, z, 0.42))
             .fold(0.0, f64::max);
-        self.cost[i + j * self.columns] = if top > 2.15 {
+        let cell = i + j * self.columns;
+        self.cost[cell] = if self.holes.contains_key(&(cell as u32)) {
+            1
+        } else if top > 2.15 {
             0
         } else if top > 1.0 {
             6
+        } else if collision.terrain.wading(x, z) > 0.0 {
+            // Cats do not see the point of water.
+            7
         } else if top > 0.3 {
             4
         } else if self.grid.on_road(x, z) {
@@ -114,7 +123,19 @@ impl Nav {
         }
     }
 
-    /// Cost of the cell at a point: 1 free, 2 road, 4 and 6 need a jump, 0 blocked.
+    /// Lets routes through a hole in something, from one side of it to the other.
+    pub(super) fn open_hole(&mut self, middle: Point, ends: [Point; 2]) {
+        let (i, j) = self.cell(middle.x, middle.z);
+        let cell = i + j * self.columns;
+        self.holes.insert(cell as u32, ends);
+        self.cost[cell] = 1;
+    }
+    /// Whether a point of a route is the end of a hole, which has to be met exactly.
+    pub fn is_narrow(&self, p: Point) -> bool {
+        self.holes.values().flatten().any(|e| *e == p)
+    }
+
+    /// Cost of the cell at a point: 1 free, 2 road, 4 and 6 need a jump, 7 is water, 0 blocked.
     pub fn cost_at(&self, x: f64, z: f64) -> u8 {
         let (i, j) = self.cell(x, z);
         self.cost[i + j * self.columns]
@@ -198,7 +219,17 @@ impl Nav {
         let mut route = Vec::new();
         let mut cell = goal;
         while cell != START {
-            route.push(self.middle(cell as usize % self.columns, cell as usize / self.columns));
+            let middle = self.middle(cell as usize % self.columns, cell as usize / self.columns);
+            let after: Option<&Point> = route.last();
+            match self.holes.get(&cell) {
+                Some(&[a, b]) => {
+                    // Backwards: first the end nearer to where it leads.
+                    let far = |p: Point| after.map_or(0.0, |o| dist2(o.x, o.z, p.x, p.z));
+                    let ends = if far(a) <= far(b) { [a, b] } else { [b, a] };
+                    route.extend(ends);
+                }
+                None => route.push(middle),
+            }
             cell = self.from[cell as usize];
         }
         route.reverse();

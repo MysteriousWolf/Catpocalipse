@@ -3,18 +3,22 @@
 mod care;
 mod clans;
 mod combat;
+mod duo;
 mod interact;
 mod player;
 mod prey;
 mod save;
 mod spawn;
+mod story;
 mod things;
 mod traffic;
 
 pub use clans::{Clan, Turf, War, is_player_clan};
+pub use duo::{Duo, PartnerMood};
 pub use player::{Order, Player, PlayerInput};
 pub use prey::{Prey, PreyKind};
 pub use save::{Holder, Save, SaveError, SavedCat};
+pub use story::{Beat, Mission as StoryMission, Part, Record, Story};
 pub use things::{Loot, Weather};
 pub use traffic::{Axis, Car};
 
@@ -92,6 +96,19 @@ pub enum GameEvent {
         text: String,
         tone: Tone,
     },
+    /// A cat says something in the story. `name` is what the subtitle calls it.
+    Say {
+        to: u32,
+        id: u32,
+        name: String,
+        text: String,
+        seconds: f64,
+    },
+    /// A chapter of the story begins.
+    Title {
+        to: u32,
+        text: String,
+    },
     /// The player reached mission `index`.
     Mission {
         to: u32,
@@ -107,7 +124,10 @@ impl GameEvent {
     /// The only player this is meant for, if there is one.
     pub fn addressee(&self) -> Option<u32> {
         match self {
-            Self::Toast { to, .. } | Self::Mission { to, .. } => Some(*to),
+            Self::Toast { to, .. }
+            | Self::Mission { to, .. }
+            | Self::Say { to, .. }
+            | Self::Title { to, .. } => Some(*to),
             _ => None,
         }
     }
@@ -130,6 +150,8 @@ pub struct World {
     pub loot: Vec<Loot>,
     pub traffic: Vec<Car>,
     pub players: Vec<Player>,
+    /// The main story, when this world is played for it.
+    pub story: Option<Story>,
     /// Other people may join, so nothing may bend time for everybody.
     pub shared: bool,
     pub scents: Scents,
@@ -176,6 +198,7 @@ impl World {
             loot: Vec::new(),
             traffic: Vec::new(),
             players: Vec::new(),
+            story: None,
             shared: false,
             scents: Scents::default(),
             beaten: Vec::new(),
@@ -332,6 +355,10 @@ impl World {
             }
         }
         self.keep_apart();
+        for p in 0..self.players.len() {
+            self.step_duo(p);
+        }
+        self.step_story();
         self.step_prey();
         self.step_traffic();
         self.director_in -= TICK;

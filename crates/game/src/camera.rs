@@ -25,6 +25,10 @@ pub struct CameraRig {
     shake: f32,
     fov: f32,
     started: bool,
+    /// Whom it follows.
+    whose: u32,
+    /// Who has the word in a scene, and for how many seconds.
+    speaker: Option<(u32, f32)>,
     /// The head of the player's cat: place and which way it looks. Written by the actors.
     pub head: Option<(Vec3, Vec3)>,
 }
@@ -32,20 +36,25 @@ impl Default for CameraRig {
     fn default() -> Self {
         Self {
             yaw: 0.0,
-            pitch: 0.18,
-            distance: 1.5,
-            reach: 1.5,
+            pitch: LEVEL,
+            distance: CLOSE,
+            reach: CLOSE,
             target: Vec3::ZERO,
             shake: 0.0,
             fov: 56.0,
             started: false,
+            whose: 0,
+            speaker: None,
             head: None,
         }
     }
 }
 
-const PITCH: (f32, f32) = (-0.55, 1.25);
-const DISTANCE: (f32, f32) = (0.7, 5.0);
+/// Low behind the cat, so that it fills a good part of the picture and the town looks tall.
+const LEVEL: f32 = 0.13;
+const CLOSE: f32 = 1.05;
+const PITCH: (f32, f32) = (-0.45, 1.25);
+const DISTANCE: (f32, f32) = (0.6, 4.0);
 /// Room between the eye and whatever is behind it.
 const PADDING: f32 = 0.07;
 const NEAREST: f32 = 0.3;
@@ -57,7 +66,7 @@ fn turn(from: f32, to: f32) -> f32 {
     (to - from + PI).rem_euclid(TAU) - PI
 }
 /// Things too thin to be worth jumping forward for.
-fn is_slim(kind: ItemType) -> bool {
+pub fn is_slim(kind: ItemType) -> bool {
     use ItemType::*;
     matches!(kind, Bough | Drainpipe | Lamp | Post | Bottle | Pot | Bowl | Gnome | Mailbox | Trellis)
 }
@@ -83,8 +92,9 @@ pub fn follow(
     let speed = velocity.xz().length();
     let playing = client.stage.in_game();
 
-    if !rig.started {
+    if !rig.started || rig.whose != me.id {
         rig.started = true;
+        rig.whose = me.id;
         rig.yaw = me.yaw as f32;
         rig.target = at;
     }
@@ -103,13 +113,34 @@ pub fn follow(
             if climbing || (speed > 0.6 && off.abs() < 2.5) {
                 let rate = if climbing { 2.0 } else { (speed * 0.5).min(1.8) };
                 rig.yaw += off * ease(rate, dt);
-                rig.pitch += (0.2 - rig.pitch) * ease(0.6, dt);
+                rig.pitch += (LEVEL - rig.pitch) * ease(0.9, dt);
+            }
+        }
+        // In a scene it looks over the listener's shoulder at whoever speaks, unless the player looks elsewhere.
+        for event in &client.news {
+            if let GameEvent::Say { id, seconds, .. } = event
+                && *id != me.id
+            {
+                rig.speaker = Some((*id, *seconds as f32 + 0.5));
+            }
+        }
+        rig.speaker = rig.speaker.map(|(id, left)| (id, left - dt)).filter(|s| s.1 > 0.0);
+        let speaker = rig.speaker.and_then(|s| client.cat(s.0)).filter(|_| speed < 0.4 && controls.idle > 1.0);
+        if let Some(c) = speaker {
+            let to = Vec2::new((c.x - me.x) as f32, (c.z - me.z) as f32);
+            if (0.3..12.0).contains(&to.length()) {
+                let off = turn(rig.yaw, to.x.atan2(to.y));
+                // Far enough to the side that the listener does not cover them.
+                let want = off - off.signum() * 0.42;
+                if off.abs() > 0.6 || off.abs() < 0.25 {
+                    rig.yaw += want * ease(1.6, dt);
+                }
             }
         }
     } else {
         rig.yaw += dt * 0.12;
-        rig.pitch += (0.14 - rig.pitch) * ease(2.0, dt);
-        rig.distance += (1.5 - rig.distance) * ease(2.0, dt);
+        rig.pitch += (LEVEL - rig.pitch) * ease(2.0, dt);
+        rig.distance += (1.3 - rig.distance) * ease(2.0, dt);
     }
     rig.yaw = rig.yaw.rem_euclid(TAU);
 
@@ -179,7 +210,9 @@ pub fn follow(
     let floor = town.collision.terrain.height(f64::from(eye.x), f64::from(eye.z)) as f32 + 0.07;
     eye.y = eye.y.max(floor);
     // From close by, look over the cat's back rather than at it.
-    let lift = 0.12 * (1.0 - rig.reach / 1.2).max(0.0);
-    let look_at = pivot + Vec3::Y * lift;
+    let squeezed = (1.0 - rig.reach / 1.2).max(0.0);
+    let roof = town.collision.ceiling(f64::from(eye.x), f64::from(eye.z), f64::from(eye.y)) as f32;
+    let lift = (0.34 * squeezed).min((roof - eye.y - PADDING).max(0.0));
+    let look_at = pivot + Vec3::Y * 0.05 * squeezed;
     *place = Transform::from_translation(eye + Vec3::Y * lift + wobble).looking_at(look_at + ahead * 0.5, Vec3::Y);
 }

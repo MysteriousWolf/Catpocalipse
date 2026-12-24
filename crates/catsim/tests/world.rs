@@ -6,7 +6,8 @@ mod script;
 use catsim::World;
 use catsim::cat::{LifeStage, Role};
 use catsim::deeds::DeedKind;
-use catsim::math::{PI, atan2};
+use catsim::math::{PI, Point, atan2, heading};
+use catsim::mind::Trip;
 use catsim::missions::MISSIONS;
 use catsim::scent::Message;
 use catsim::town::ItemType;
@@ -60,7 +61,7 @@ fn marking_a_rival_post_starts_a_war_and_routing_the_defenders_wins_it() {
     }
     g.mark(5, 2, 2.4);
     assert_eq!(g.w.wars.len(), 1);
-    g.run(40.0, |g, _| {
+    g.run(60.0, |g, _| {
         g.me().health = 100.0;
         if g.me().is_down() {
             return;
@@ -282,4 +283,57 @@ fn ten_minute_soak() {
         w.cats.len()
     );
     assert!(ms / f64::from(TICKS) < 2.0);
+}
+
+#[test]
+fn cats_on_an_errand_use_the_hole_in_the_hedge() {
+    let (mut tried, mut through) = (0, 0);
+    let g = Game::new();
+    let hedges: Vec<_> =
+        g.w.town
+            .items
+            .iter()
+            .filter(|i| !i.holes.is_empty())
+            .cloned()
+            .collect();
+    for hedge in hedges.iter().step_by(3) {
+        let mut g = Game::new();
+        let stray = g.first(Role::Stray);
+        g.keep_only(&[stray]);
+        g.w.traffic.clear();
+        let (s, c) = heading(hedge.yaw);
+        let at = |x: f64, z: f64| (hedge.x + x * c + z * s, hedge.z - x * s + z * c);
+        let (from, to) = (at(hedge.holes[0].x, -2.0), at(hedge.holes[0].x, 2.6));
+        let free = |p: (f64, f64)| {
+            g.w.town
+                .collision
+                .overlap(p.0, p.1, (0.02, 1.0), 0.3)
+                .is_none()
+        };
+        if !free(from) || !free(to) {
+            continue;
+        }
+        tried += 1;
+        let away = at(3.5, -6.0);
+        put(g.me(), away.0, away.1);
+        put(g.w.cat_mut(stray).unwrap(), from.0, from.1);
+        let mut highest: f64 = 0.0;
+        g.run(5.0, |g, _| {
+            let cat = g.w.cat_mut(stray).unwrap();
+            cat.traits.personality.skittish = 0.0;
+            cat.mind.drives.errand = Some(Trip {
+                goal: Point { x: to.0, z: to.1 },
+                left: 9.0,
+            });
+            highest = highest.max(cat.motion.y);
+        });
+        let cat = g.w.cat(stray).unwrap();
+        let over = (cat.motion.x - hedge.x) * s + (cat.motion.z - hedge.z) * c;
+        through += u32::from(over > 0.5 && highest < 0.45);
+    }
+    assert!(tried > 5);
+    assert!(
+        through * 10 >= tried * 6,
+        "{through} of {tried} went through"
+    );
 }

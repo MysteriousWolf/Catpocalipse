@@ -1,7 +1,8 @@
 //! Catpocalypse, as played. Every screen, key and sound; the world itself lives in `catsim`.
 //!
 //! Flags, besides those of `harness`: `--quality 0..2`, `--plain` (stand-ins for cats and town),
-//! `--plain-cats`, `--plain-town`, `--fresh` (ignore the save), `--play` (skip the title), `--script tour|dogs`,
+//! `--mission lunch|bin|order|night|free` (start the story there),
+//! `--plain-cats`, `--plain-town`, `--fresh` (ignore the save), `--play` (skip the title), `--script tour|dogs|story`,
 //! `--screen settings|keys|create|map|pause`, `--touch` (thumb controls), `--first` (cat's eyes),
 //! `--scale percent`, `--hour 0..24`, `--rain 0..1`, `--join ws://...`, `--mute`, `--fast` (with `--shot`:
 //! draw only what the pictures need).
@@ -28,6 +29,7 @@ mod ui;
 
 use bevy::prelude::*;
 use catsim::town::Town;
+use catsim::world::StoryMission;
 use client::{Client, Streets};
 use harness::Args;
 use settings::Settings;
@@ -46,9 +48,20 @@ fn main() {
     let mut client = Client::new(Town::DEFAULT_SEED, luck(&args));
     if args.has("fresh") || args.has("script") {
         client.saved = None;
+        client.story = None;
         client.host = Box::new(host::Home::new(Town::DEFAULT_SEED, &client.who.join()));
     }
-    let seed = client.saved.as_ref().map_or(Town::DEFAULT_SEED, |s| s.seed);
+    if let Some(name) = args.get("mission") {
+        client.story = None;
+        client.mission = Some(match name {
+            "bin" => StoryMission::WhoseBin,
+            "order" => StoryMission::TheOrder,
+            "night" => StoryMission::BrickByBrick,
+            "free" => StoryMission::Free,
+            _ => StoryMission::Lunch,
+        });
+    }
+    let seed = client.story.as_ref().or(client.saved.as_ref()).map_or(Town::DEFAULT_SEED, |s| s.seed);
     if let Some(address) = args.get("join") {
         client.who.address = address.replace("%3A", ":").replace("%2F", "/");
     }
@@ -79,7 +92,7 @@ fn main() {
     scenery::install(&mut app, &shared, quality, plain || args.has("plain-town"));
     looks::install(&mut app, plain || args.has("plain-cats"));
 
-    app.add_systems(Startup, ((scenery::open_eye, hud::build).chain(), script::start));
+    app.add_systems(Startup, ((scenery::open_eye, hud::build).chain(), script::start, audio::prepare));
     let hands = (
         ui::fit,
         ui::read_pointers,
@@ -96,6 +109,7 @@ fn main() {
         actors::cast,
         actors::act,
         camera::follow,
+        scenery::uncover,
         critters::play,
         effects::kick_up,
         effects::drift,
@@ -108,7 +122,9 @@ fn main() {
         hud::tidy,
         hud::toasts,
         hud::talk,
+        hud::title,
         hud::tags,
+        hud::goal,
         hud::show,
         hud::map,
         hud::veil,
