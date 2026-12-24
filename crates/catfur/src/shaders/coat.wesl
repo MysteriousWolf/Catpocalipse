@@ -66,7 +66,7 @@ fn stripes(u: f32, v: f32, reach: f32, salt: f32) -> f32 {
 fn low(p: vec3<f32>) -> f32 { return textureSampleLevel(noise_t, noise_s, p, 0.0).a; }
 
 /// The inside of a dog's ear.
-fn ear_inside(o: Paint) -> vec3<f32> { return select(mix(o.under, vec3(0.2, 0.13, 0.105), 0.6), cat.coat.band.rgb * 0.55, is_fox()); }
+fn ear_inside(o: Paint) -> vec3<f32> { return select(mix(o.under, vec3(0.2, 0.13, 0.105), 0.6), cat.coat.band.rgb * vec3(0.30, 0.28, 0.26), is_fox()); }
 
 /// Red fox: russet frosted with pale guard hairs, white bib, cheeks and tail tip, black stockings and backs of the ears.
 fn paint_fox(rest: vec3<f32>) -> Paint {
@@ -88,8 +88,9 @@ fn paint_fox(rest: vec3<f32>) -> Paint {
     // Black: fore legs to the elbow, hind legs in front to the hock, the backs of the ears, a smudge from eye to nose.
     let high = select(0.082, 0.112, p.z > 0.0); let sock = trunk * smoothstep(high + 0.012, high - 0.016, p.y + n2 * 0.03 + abs(p.x) * 0.1);
     let ear = step(0.16, p.z) * smoothstep(0.025, 0.031, abs(d.x) + n2 * 0.004) * smoothstep(0.045, 0.035, d.z) * smoothstep(0.006, 0.014, d.y);
-    let tear = head * 0.75 * smoothstep(0.006, 0.0015, abs(d.y - 0.0085 - (0.07 - d.z) * 0.12)) * smoothstep(0.05, 0.06, d.z) * smoothstep(0.092, 0.08, d.z) * smoothstep(0.004, 0.008, abs(d.x));
-    let st = clamp(max(max(sock, ear), tear), 0.0, 1.0); o.white *= 1.0 - max(sock, ear);
+    let tear = head * 0.55 * smoothstep(0.006, 0.0015, abs(d.y - 0.0085 - (0.07 - d.z) * 0.12)) * smoothstep(0.05, 0.06, d.z) * smoothstep(0.092, 0.08, d.z) * smoothstep(0.004, 0.008, abs(d.x));
+    let liner = head * smoothstep(0.0215, 0.0172, eye_dist(d, cat.face, cat.body)) * 0.85;
+    let st = clamp(max(max(sock, ear), max(tear, liner)), 0.0, 1.0); o.white *= 1.0 - max(sock, ear);
     // White hair is grey-brown near the skin, so the bib shows its locks instead of looking like cloth.
     o.under = mix(mix(o.under, w * vec3(0.5, 0.47, 0.43), o.white), black * 1.2, st); o.band = mix(mix(o.band, w * (0.8 + 0.5 * n3 + 0.4 * n2), o.white), black, st); o.tip = mix(mix(o.tip, w, o.white), black, st);
     return o;

@@ -3,7 +3,7 @@
 use crate::actors::{is_foe, place_of};
 use crate::client::Client;
 use crate::settings::Settings;
-use crate::style::{AMBER, BAD, GOOD, INK};
+use crate::style::{AMBER, BAD, COOL, GOOD};
 use std::borrow::Cow;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -28,6 +28,13 @@ pub struct Subtitles {
     count: u64,
     /// When each animal last got a line.
     spoke: HashMap<u32, f32>,
+}
+
+impl Subtitles {
+    /// A line of the story is on the screen.
+    pub fn in_story(&self) -> bool {
+        self.lines.iter().any(|l| l.story)
+    }
 }
 
 const SHOWN: f32 = 3.4;
@@ -70,6 +77,12 @@ pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut
     for l in &mut out.lines {
         l.left -= time.delta_secs();
     }
+    // The last line waits with the button that answers it.
+    if client.frame.as_ref().is_some_and(|f| f.me.prompt == "Next")
+        && let Some(l) = out.lines.iter_mut().rfind(|l| l.story)
+    {
+        l.left = l.left.max(0.3);
+    }
     let keep = settings.subtitles && client.stage.in_game();
     out.lines.retain(|l| keep && l.left > 0.0);
     let (Some(frame), Some(me)) = (&client.frame, client.me()) else { return };
@@ -87,14 +100,14 @@ pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut
             _ if *id == me.id => AMBER,
             Some(c) if is_foe(c, frame) => BAD,
             Some(c) if c.clan == Some(frame.me.clan) => GOOD,
-            _ => INK,
+            _ => COOL,
         };
         let n = out.count;
         out.count += 1;
         out.lines.push(Said { id: n, who: name.clone(), words: text.clone().into(), color, left: *seconds as f32 + 0.6, story: true });
     }
     // Nobody talks over a scene.
-    if out.lines.iter().any(|l| l.story) {
+    if out.in_story() {
         return;
     }
     for event in &client.news {
@@ -117,7 +130,7 @@ pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut
                 } else if c.clan == Some(frame.me.clan) {
                     GOOD
                 } else {
-                    INK
+                    COOL
                 };
                 let who = if c.id == me.id {
                     "You".to_owned()
@@ -128,7 +141,7 @@ pub fn listen(time: Res<Time>, client: Res<Client>, settings: Res<Settings>, mut
                 };
                 (who, words, color)
             }
-            None if *sound == SoundKind::Squeak => ("Mouse".into(), ["Oh no.", "Not again!"][n as usize % 2], INK),
+            None if *sound == SoundKind::Squeak => ("Mouse".into(), ["Oh no.", "Not again!"][n as usize % 2], COOL),
             None => continue,
         };
         out.spoke.insert(*id, now);

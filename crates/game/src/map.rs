@@ -66,6 +66,21 @@ pub struct Label {
 /// Where a gamepad sets its pin: the middle of the screen.
 #[derive(Component)]
 pub struct Cross;
+/// The window that shows the map.
+#[derive(Component)]
+pub struct Glass;
+#[derive(Component)]
+pub struct Legend;
+const LEGEND: [(Icon, Color, &str); 8] = [
+    (Icon::Arrow, Color::WHITE, "You"),
+    (Icon::Heart, GOOD, "Partner"),
+    (Icon::Job, AMBER, "The job"),
+    (Icon::Pin, INK, "Your pin"),
+    (Icon::Dog, INK, "Dog"),
+    (Icon::Dog, BAD, "Angry dog"),
+    (Icon::Cat, BAD, "Rival"),
+    (Icon::Crown, FAINT, "Clan mark"),
+];
 #[derive(Component)]
 pub struct Panel;
 #[derive(Component)]
@@ -90,41 +105,44 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, icons: Res<Icons>, chart
     let f = &*fonts;
     let town = &streets.0;
     commands.spawn((MapRoot, full(), GlobalZIndex(5), Visibility::Hidden)).with_children(|p| {
-        p.spawn((Sheet, full(), MaterialNode(materials.add(chart.material()))));
-        // Names of streets, repeated along them, then of blocks, then of districts.
-        let (ex, ez) = (town.grid.edge_x() as f32, town.grid.edge_z() as f32);
-        let street = |i: usize, all: [&'static str; 5]| all[i % all.len()];
-        for i in 0..=town.grid.columns {
-            for j in 0..town.grid.rows {
-                let at = Vec2::new(i as f32 * PLOT - ex, (j as f32 + 0.5) * PLOT - ez);
-                label(p, f.loud(street(i, DOWN), NOTE, Color::srgb(0.86, 0.84, 0.78)), at, -std::f32::consts::FRAC_PI_2, (0.0, 0.26));
+        p.spawn((full(), BackgroundColor(Color::srgb(0.045, 0.043, 0.05))));
+        // The map has a window of its own. Nothing lies on it but what belongs to it.
+        p.spawn((Glass, Node { overflow: Overflow::clip(), ..full() })).with_children(|p| {
+            p.spawn((Sheet, full(), MaterialNode(materials.add(chart.material()))));
+            // Names of streets, repeated along them, then of blocks, then of districts.
+            let (ex, ez) = (town.grid.edge_x() as f32, town.grid.edge_z() as f32);
+            let street = |i: usize, all: [&'static str; 5]| all[i % all.len()];
+            for i in 0..=town.grid.columns {
+                for j in 0..town.grid.rows {
+                    let at = Vec2::new(i as f32 * PLOT - ex, (j as f32 + 0.5) * PLOT - ez);
+                    label(p, f.loud(street(i, DOWN), NOTE, Color::srgb(0.86, 0.84, 0.78)), at, -std::f32::consts::FRAC_PI_2, (0.0, 0.26));
+                }
             }
-        }
-        for j in 0..=town.grid.rows {
-            for i in 0..town.grid.columns {
-                let at = Vec2::new((i as f32 + 0.5) * PLOT - ex, j as f32 * PLOT - ez);
-                label(p, f.loud(street(j, ACROSS), NOTE, Color::srgb(0.86, 0.84, 0.78)), at, 0.0, (0.0, 0.26));
+            for j in 0..=town.grid.rows {
+                for i in 0..town.grid.columns {
+                    let at = Vec2::new((i as f32 + 0.5) * PLOT - ex, j as f32 * PLOT - ez);
+                    label(p, f.loud(street(j, ACROSS), NOTE, Color::srgb(0.86, 0.84, 0.78)), at, 0.0, (0.0, 0.26));
+                }
             }
-        }
-        for b in &town.blocks {
-            label(p, f.title(&b.name, SMALL, INK), Vec2::new(b.x as f32, b.z as f32), 0.0, (0.07, 0.36));
-        }
-        for (d, district) in town.districts.iter().enumerate() {
-            let mine: Vec<_> = town.blocks.iter().filter(|b| b.district == d).collect();
-            // On the block nearest to the middle of all of them.
-            let sum: Vec2 = mine.iter().map(|b| Vec2::new(b.x as f32, b.z as f32)).sum::<Vec2>() / mine.len().max(1) as f32;
-            let near = mine.iter().map(|b| Vec2::new(b.x as f32, b.z as f32)).min_by(|a, b| a.distance(sum).total_cmp(&b.distance(sum)));
-            label(p, f.title(&district.name, ENTRY + 4.0, INK), near.unwrap_or_default(), 0.0, (0.36, 9.0));
-        }
-        minimap::spawn_marks(p, &icons, true, BLIPS, 0.0);
-        p.spawn((Cross, Node { width: px(30.0), height: px(30.0), left: Val::Percent(50.0), top: Val::Percent(50.0), margin: UiRect::new(px(-15.0), px(0.0), px(-15.0), px(0.0)), position_type: PositionType::Absolute, ..default() }, Visibility::Hidden)).with_children(|p| {
-            for (w, h) in [(30.0, 2.0), (2.0, 30.0)] {
-                p.spawn((Node { width: px(w), height: px(h), ..at((30.0 - w) * 0.5, OPEN, (30.0 - h) * 0.5, OPEN, default()) }, BackgroundColor(INK)));
+            for b in &town.blocks {
+                label(p, f.title(&b.name, SMALL, INK), Vec2::new(b.x as f32, b.z as f32), 0.0, (0.07, 0.36));
             }
+            for (d, district) in town.districts.iter().enumerate() {
+                let mine: Vec<_> = town.blocks.iter().filter(|b| b.district == d).collect();
+                // On the block nearest to the middle of all of them.
+                let sum: Vec2 = mine.iter().map(|b| Vec2::new(b.x as f32, b.z as f32)).sum::<Vec2>() / mine.len().max(1) as f32;
+                let near = mine.iter().map(|b| Vec2::new(b.x as f32, b.z as f32)).min_by(|a, b| a.distance(sum).total_cmp(&b.distance(sum)));
+                label(p, f.title(&district.name, ENTRY + 4.0, INK), near.unwrap_or_default(), 0.0, (0.36, 9.0));
+            }
+            minimap::spawn_marks(p, &icons, true, BLIPS, 0.0);
+            p.spawn((Cross, Node { width: px(30.0), height: px(30.0), left: Val::Percent(50.0), top: Val::Percent(50.0), margin: UiRect::new(px(-15.0), px(0.0), px(-15.0), px(0.0)), position_type: PositionType::Absolute, ..default() }, Visibility::Hidden)).with_children(|p| {
+                for (w, h) in [(30.0, 2.0), (2.0, 30.0)] {
+                    p.spawn((Node { width: px(w), height: px(h), ..at((30.0 - w) * 0.5, OPEN, (30.0 - h) * 0.5, OPEN, default()) }, BackgroundColor(INK)));
+                }
+            });
         });
-        p.spawn((at(0.0, 0.0, OPEN, 0.0, Node { height: px(130.0), ..default() }), scrim(TO_TOP, 0.95)));
         // About the chosen block.
-        p.spawn((Panel, at(OPEN, 0.0, 0.0, 0.0, column(STEP)), BackgroundGradient::default())).with_children(|p| {
+        p.spawn((Panel, at(OPEN, 0.0, 0.0, 0.0, column(STEP)))).with_children(|p| {
             p.spawn((Say::Name, f.title("", HEAD, INK)));
             p.spawn(row(STEP)).with_children(|p| {
                 p.spawn((OwnerMark, icons.node(Icon::Paw, 22.0, INK)));
@@ -137,6 +155,15 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, icons: Res<Icons>, chart
                     p.spawn((what, f.text("", SMALL, INK)));
                 });
             }
+            // What the marks mean that have no button below.
+            p.spawn((Legend, Node { flex_wrap: FlexWrap::Wrap, row_gap: px(GAP), margin: UiRect::top(px(STEP)), padding: UiRect::top(px(STEP)), border: UiRect::top(px(1.0)), ..default() }, BorderColor::all(INK.with_alpha(0.18)))).with_children(|p| {
+                for (icon, color, words) in LEGEND {
+                    p.spawn(Node { width: px(92.0), ..row(6.0) }).with_children(|p| {
+                        p.spawn(icons.node(icon, 17.0, color));
+                        p.spawn((f.text(words, NOTE, FAINT), TextLayout::no_wrap()));
+                    });
+                }
+            });
         });
         // What to show, how close, and how to work it.
         p.spawn((Bar, at(EDGE, OPEN, OPEN, EDGE - 8.0, column(STEP)))).with_children(|p| {
@@ -163,9 +190,18 @@ fn label(p: &mut ChildSpawnerCommands, words: Lettering, at: Vec2, turn: f32, be
     p.spawn((Label { at, turn, between }, node, UiTransform::default(), Visibility::Hidden)).with_child((words, TextLayout::no_wrap()));
 }
 
+/// Where the map is on a screen of this size: below the tabs, clear of the panel and the buttons.
+fn glass(room: Vec2) -> Rect {
+    if room.x < 560.0 {
+        Rect::new(0.0, 176.0, room.x, room.y - 306.0)
+    } else {
+        Rect::new(0.0, 60.0, room.x - PANEL, room.y - if room.y < 420.0 { 62.0 } else { 86.0 })
+    }
+}
+
 /// The whole town fits.
 fn widest(town: &Town, room: Vec2) -> f32 {
-    2.0 * (town.grid.limit_z() as f32 + 6.0) / (room.y - 70.0).min(room.x).max(100.0)
+    2.0 * (town.grid.limit_z() as f32 + 6.0) / room.min_element().max(100.0)
 }
 
 pub fn steer(
@@ -189,7 +225,8 @@ pub fn steer(
         return;
     };
     let town = &streets.0;
-    let room = screen(&windows, &args) / scale.0;
+    let glass = glass(screen(&windows, &args) / scale.0);
+    let room = glass.size();
     let view = &mut *view;
     let here = Vec2::new(me.x as f32, me.z as f32);
     let far = widest(town, room);
@@ -208,14 +245,14 @@ pub fn steer(
             _ => {}
         }
     }
-    let middle = room * 0.5;
-    let hover = pointers.hover.map(|h| h / scale.0 - middle);
+    let middle = glass.center();
+    let hover = pointers.hover.map(|h| h / scale.0 - middle).filter(|h| h.abs().cmple(room * 0.5).all());
     // Growing keeps what is under the pointer where it is.
     let anchor = hover.filter(|_| controls.device == Device::Keys && controls.grow != 0.0).unwrap_or_default();
     grow += controls.grow;
     view.goal.centre += Vec2::new(controls.pan.x, controls.pan.y) * room.y * view.goal.scale;
 
-    let free: Vec<_> = pointers.all.iter().filter(|p| !pointers.taken.contains(&p.id)).collect();
+    let free: Vec<_> = pointers.all.iter().filter(|p| !pointers.taken.contains(&p.id) && glass.contains(p.start / scale.0)).collect();
     let mut drag = Vec2::ZERO;
     let mut tap = None;
     match free.as_slice() {
@@ -243,10 +280,8 @@ pub fn steer(
     }
     let limit = Vec2::new(town.grid.limit_x() as f32, town.grid.limit_z() as f32);
     // Not much of the nothing around the town.
-    let panel = if room.x < 560.0 { 0.0 } else { PANEL };
-    let aside = Vec2::X * panel * 0.5 * view.goal.scale;
-    let roam = (limit + 14.0 - (room - Vec2::X * panel) * 0.5 * view.goal.scale).max(Vec2::ZERO);
-    view.goal.centre = view.goal.centre.clamp(aside - roam, aside + roam);
+    let roam = (limit + 14.0 - room * 0.5 * view.goal.scale).max(Vec2::ZERO);
+    view.goal.centre = view.goal.centre.clamp(-roam, roam);
     if first {
         view.now = if settings.calm || args.has("shot") { view.goal } else { Lens { scale: view.goal.scale * 0.6, ..view.goal } };
     }
@@ -265,8 +300,7 @@ pub fn steer(
         Device::Pad => Some(Vec2::ZERO),
         Device::Touch => tap,
     };
-    let over_panel = pointers.hover.is_some_and(|h| h.x / scale.0 > room.x - PANEL) && tap.is_none();
-    if let Some(b) = spot.filter(|_| !over_panel).map(|s| view.now.unproject(s)).and_then(|w| town.block_at(f64::from(w.x), f64::from(w.y))) {
+    if let Some(b) = spot.filter(|s| s.abs().cmple(room * 0.5).all()).map(|s| view.now.unproject(s)).and_then(|w| town.block_at(f64::from(w.x), f64::from(w.y))) {
         view.chosen = Some(b.id);
     }
     let k = if settings.calm || !drag.eq(&Vec2::ZERO) { 1.0 } else { ease(14.0, time.delta_secs().min(0.1)) };
@@ -295,7 +329,7 @@ pub fn draw(
         v.set_if_neq(if open { Visibility::Inherited } else { Visibility::Hidden });
     }
     let (Some(frame), true) = (&client.frame, open) else { return };
-    let room = screen(&windows, &args) / scale.0;
+    let room = glass(screen(&windows, &args) / scale.0).size();
     let lens = view.now;
     if let Some(mut m) = sheet.iter().next().and_then(|h| materials.get_mut(&h.0)) {
         let look = &mut m.look;
@@ -305,14 +339,11 @@ pub fn draw(
         look.chosen = view.chosen.map_or(-1.0, |c| c as f32);
         minimap::tint(look, frame);
     }
-    // Nothing shows through the panel.
-    let right = if room.x < 560.0 { room.x * 0.5 } else { room.x * 0.5 - PANEL + 40.0 };
-    let top = if room.x < 560.0 { 180.0 } else { 60.0 } - room.y * 0.5;
     let edge = room * 0.5 + 60.0;
     let names = !view.hidden.contains(&Filter::Names);
     for (label, mut place, mut seen) in &mut labels {
         let at = lens.project(label.at);
-        let on = names && lens.scale > label.between.0 && lens.scale <= label.between.1 && at.abs().cmplt(edge).all() && at.x < right - 60.0 && at.y > top + 10.0;
+        let on = names && lens.scale > label.between.0 && lens.scale <= label.between.1 && at.abs().cmplt(edge).all();
         seen.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
         if on {
             place.set_if_neq(UiTransform { translation: Val2::px(at.x, at.y), rotation: Rot2::radians(label.turn), ..default() });
@@ -320,8 +351,8 @@ pub fn draw(
     }
     let shown: Vec<_> = FILTERS.iter().map(|f| f.0).filter(|f| !view.hidden.contains(f)).collect();
     let all = blips(&client, &guide, &streets.0, Some(&shown));
-    let inside = room * 0.5 - 14.0;
-    minimap::put(&mut marks, &icons, true, &all, &lens, |p, _| (p.abs().cmplt(inside).all() && p.x < right - 14.0 && p.y > top).then_some(p));
+    let inside = room * 0.5 + 20.0;
+    minimap::put(&mut marks, &icons, true, &all, &lens, |p, _| p.abs().cmplt(inside).all().then_some(p));
 }
 
 /// The words in the panel and below.
@@ -340,26 +371,38 @@ pub fn tell(
     filters: Query<(Entity, &Press, &Children, Has<Chosen>)>,
     mut pictures: Query<&mut ImageNode, Without<OwnerMark>>,
     mut letters: Query<&mut TextColor>,
-    mut panel: Query<(&mut Node, &mut BackgroundGradient), (With<Panel>, Without<Bar>)>,
-    (mut bar, mut cross): (Query<&mut Node, With<Bar>>, Query<&mut Visibility, With<Cross>>),
+    mut panel: Query<&mut Node, (With<Panel>, Without<Bar>)>,
+    (mut bar, mut cross, mut frames, mut legend): (Query<&mut Node, With<Bar>>, Query<&mut Visibility, With<Cross>>, Query<&mut Node, (With<Glass>, Without<Panel>, Without<Bar>)>, Query<&mut Node, (With<Legend>, Without<Glass>, Without<Panel>, Without<Bar>)>),
 ) {
     let (Some(frame), true) = (&client.frame, client.stage == Stage::Map) else { return };
     let town = &streets.0;
     let room = screen(&windows, &args) / scale.0;
     let narrow = room.x < 560.0;
-    for (mut node, mut back) in &mut panel {
+    let window = glass(room);
+    for mut node in &mut frames {
+        let want = Node { width: px(window.width()), height: px(window.height()), overflow: Overflow::clip(), ..at(window.min.x, OPEN, window.min.y, OPEN, default()) };
+        if *node != want {
+            *node = want;
+        }
+    }
+    for mut node in &mut legend {
+        let show = if room.y < 520.0 { Display::None } else { Display::Flex };
+        if node.display != show {
+            node.display = show;
+        }
+    }
+    for mut node in &mut panel {
         let want = if narrow {
-            Node { left: px(0.0), top: Val::Auto, width: Val::Percent(100.0), padding: UiRect::new(px(EDGE), px(EDGE), px(60.0), px(EDGE)), ..at(0.0, 0.0, OPEN, 0.0, column(GAP)) }
+            Node { left: px(0.0), top: Val::Auto, width: Val::Percent(100.0), height: px(306.0), padding: UiRect::new(px(EDGE), px(EDGE), px(STEP), px(EDGE)), overflow: Overflow::clip(), ..at(0.0, 0.0, OPEN, 0.0, column(3.0)) }
         } else {
-            Node { width: px(PANEL), padding: UiRect::new(px(56.0), px(EDGE), px(78.0), px(EDGE)), ..at(OPEN, 0.0, 0.0, 0.0, column(STEP)) }
+            Node { width: px(PANEL), padding: UiRect::new(px(EDGE), px(EDGE), px(66.0), px(ROOM)), overflow: Overflow::clip(), ..at(OPEN, 0.0, 0.0, 0.0, column(STEP)) }
         };
         if *node != want {
             *node = want;
-            *back = wall(if narrow { TO_TOP } else { -TO_RIGHT });
         }
     }
     for mut node in &mut bar {
-        let want = if narrow { at(EDGE - 8.0, EDGE - 8.0, 58.0, OPEN, column(STEP)) } else { Node { max_width: px(room.x - 290.0), ..at(EDGE, OPEN, OPEN, EDGE - 8.0, column(STEP)) } };
+        let want = if narrow { at(EDGE - 8.0, EDGE - 8.0, 60.0, OPEN, column(0.0)) } else { Node { max_width: px(room.x - PANEL - EDGE), ..at(EDGE, OPEN, OPEN, EDGE - 8.0, column(STEP)) } };
         if *node != want {
             *node = want;
         }
@@ -373,6 +416,7 @@ pub fn tell(
         Device::Touch => "Drag, pinch, and tap to set a pin",
     };
     for mut t in &mut tips {
+        let tip = if window.height() < 200.0 || room.y < 420.0 { "" } else { tip };
         if t.0 != tip {
             t.0 = tip.into();
         }
@@ -426,6 +470,7 @@ pub fn tell(
                 (None, false) => format!("The job: {:.0} m, on foot", guide.length()),
             },
         };
+        let new = if *say == Say::Mood && room.y < 480.0 { String::new() } else { new };
         if text.0 != new {
             text.0 = new;
         }

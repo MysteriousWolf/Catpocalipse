@@ -25,7 +25,9 @@ mod map;
 mod menu;
 mod minimap;
 mod net;
+mod pace;
 mod portrait;
+mod ready;
 mod scenery;
 mod script;
 mod settings;
@@ -48,7 +50,7 @@ fn main() {
     let mut app = harness::app("Catpocalypse");
     let args = app.world().resource::<Args>().clone();
 
-    let mut settings = Settings::load().unwrap_or_else(|| Settings { quality: best_guess(), ..Settings::default() });
+    let mut settings = Settings::load().unwrap_or_else(|| Settings { quality: if cfg!(target_arch = "wasm32") { 0 } else { 1 }, ..Settings::default() });
     settings.quality = args.num("quality", f32::from(settings.quality)).clamp(0.0, 2.0) as u8;
     settings.text_size = args.num("scale", settings.text_size as f32) as u32;
     settings.first_person |= args.has("first");
@@ -104,6 +106,8 @@ fn main() {
     }
     let plain = args.has("plain");
     scenery::install(&mut app, &shared, quality, plain || args.has("plain-town"));
+    app.insert_resource(pace::Built(quality));
+    ready::install(&mut app);
     chart::install(&mut app);
     looks::install(&mut app, plain || args.has("plain-cats"));
 
@@ -131,13 +135,13 @@ fn main() {
         effects::scents,
     );
     let screen = (
-        (subtitles::listen, hud::cards::listen, guide::plan, map::steer).chain(),
+        (subtitles::listen, hud::cards::listen, hud::scene, guide::plan, map::steer).chain(),
         (hud::troubles, hud::corner, hud::place, hud::friend, hud::middle, hud::arrange, hud::news, hud::talk).chain(),
         (hud::cards::draw, hud::goal, hud::tags::draw, hud::thumbs::draw, hud::wheel::draw, hud::show, hud::veil).chain(),
         (minimap::draw, map::draw, map::tell).chain(),
         (menu::draw, menu::advise, style::fade, ui::light_up, ui::scroll).chain(),
     );
-    let ears = (audio::open, audio::conduct, audio::cues, settings::keep, script::blink, save_when_hidden);
+    let ears = (audio::open, audio::conduct, audio::cues, pace::choose, settings::keep, script::blink, save_when_hidden);
     // Without real cats and a real town there is nobody to film.
     #[cfg(all(feature = "fur", feature = "town"))]
     if !(plain || args.has("plain-cats") || args.has("plain-town")) {
@@ -186,17 +190,6 @@ fn save_when_hidden(mut exit: MessageReader<AppExit>, mut client: ResMut<Client>
         client.save();
     }
     *hidden = now;
-}
-
-/// Phones get the light version, everything else the middle one.
-fn best_guess() -> u8 {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let fingers = web_sys::window().map_or(0, |w| w.navigator().max_touch_points());
-        return if fingers > 0 { 0 } else { 1 };
-    }
-    #[allow(unreachable_code)]
-    1
 }
 
 /// A number that differs from start to start, except for pictures.

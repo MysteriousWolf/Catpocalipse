@@ -298,7 +298,8 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     // Dark cats have dark skin, also inside the ears.
     let light_ = clamp(dot(cat.coat.base.rgb, vec3(0.33)) * 9.0, 0.12, 1.0); let dark = mix(light_, 1.0, p.white);
     albedo = mix(albedo, mix(vec3(0.5, 0.27, 0.22), pig, 0.35) * dark, inner * 0.85 * (1.0 - bare));
-    if (is_dog()) { albedo = mix(albedo, ear_inside(p), inner * (1.0 - bare)); }
+    // Deep in the shell it is dark; a few long hairs lie along it.
+    if (is_dog()) { albedo = mix(albedo, ear_inside(p) * mix(0.4, 1.15, smoothstep(0.012, 0.06, hd.y)) * (0.7 + 0.6 * fine.r), inner * (1.0 - bare)); }
     albedo = mix(albedo, vec3(0.33, 0.17, 0.14) * (0.7 + 0.6 * fine.a), scar);
     // Leather is pebbled.
     let e = 0.0004; let f0 = textureSampleLevel(noise_t, noise_s, rest * 130.0, 0.0).r;

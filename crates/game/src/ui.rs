@@ -3,6 +3,7 @@
 
 use crate::client::Stage;
 use crate::icons::{Icon, Icons};
+use crate::input::Device;
 use crate::minimap::Filter;
 use crate::settings::{Line, Settings};
 use crate::style::*;
@@ -10,7 +11,8 @@ use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, UiGlobalTransform};
-use catsim::world::Order;
+use catsim::design::Trait;
+use catsim::world::{Order, StoryMission};
 use std::ops::Sub;
 
 /// Buttons a thumb holds down while playing.
@@ -47,8 +49,18 @@ pub enum Act {
     ShowSettings,
     ShowControls,
     ToTitle,
-    NextLook(i32),
-    NextColor(i32),
+    /// One part of the cat one is making, and which of its choices.
+    Pick(Trait, u8),
+    Step(Trait, i32),
+    Random,
+    PickColor(u8),
+    PickMark(u8),
+    StepColor(i32),
+    StepMark(i32),
+    DressUp,
+    Chapters,
+    Replay(StoryMission),
+    KeysFor(Device),
     NextName,
     NextClan,
     EditName,
@@ -65,15 +77,28 @@ pub enum Act {
     Hold(Thumb),
 }
 
+impl Act {
+    /// The same step, this far.
+    fn by(self, n: i32) -> Self {
+        match self {
+            Self::Set(line, _) => Self::Set(line, n),
+            Self::Step(which, _) => Self::Step(which, n),
+            Self::StepColor(_) => Self::StepColor(n),
+            Self::StepMark(_) => Self::StepMark(n),
+            other => other,
+        }
+    }
+}
+
 /// Marks a node that can be pressed.
 #[derive(Component, Clone, Copy)]
 pub struct Press(pub Act);
-/// Sideways keys on the focused node do this instead.
+/// Sideways keys on the focused node step this instead of moving on.
 #[derive(Component, Clone, Copy)]
-pub struct Sideways(pub fn(i32) -> Act);
-/// A settings row: sideways keys step it.
-#[derive(Component, Clone, Copy)]
-pub struct Row(pub Line);
+pub struct Sideways(pub Act);
+/// Part of a row that keys already work as a whole. Only for pointers.
+#[derive(Component)]
+pub struct Inner;
 /// A list that scrolls when it does not fit.
 #[derive(Component)]
 pub struct Scrolls;
@@ -188,7 +213,7 @@ pub fn press(
     mut nav: ResMut<Nav>,
     mut focus: ResMut<Focus>,
     sideways: Query<&Sideways>,
-    rows: Query<&Row>,
+    inner: Query<(), With<Inner>>,
     windows: Query<&Window>,
     mut out: MessageWriter<Pressed>,
 ) {
@@ -224,6 +249,13 @@ pub fn press(
             if !pointer.released {
                 p.held.insert(thumb);
             }
+        } else if let Act::Pick(which, _) = start {
+            // Sliders follow the finger.
+            if let Some((_, act @ Act::Pick(there, _))) = hit(pointer.at)
+                && there == which
+            {
+                out.write(Pressed(act));
+            }
         } else if pointer.released
             && pointer.at.distance(pointer.start) < 14.0
             && hit(pointer.at).is_some_and(|(_, act)| act == start)
@@ -236,7 +268,7 @@ pub fn press(
     }
 
     // Keys walk through what can be pressed, line by line.
-    let all: Vec<_> = nodes.iter().filter(|n| n.4.get() && !matches!(n.1.0, Act::Hold(_))).map(|n| (n.0, n.1.0, n.3.translation / scale)).collect();
+    let all: Vec<_> = nodes.iter().filter(|n| n.4.get() && !matches!(n.1.0, Act::Hold(_)) && !inner.contains(n.0)).map(|n| (n.0, n.1.0, n.3.translation / scale)).collect();
     let moves = std::mem::take(&mut *nav);
     let at = all.iter().position(|n| Some(n.0) == focus.on);
     let spots: Vec<_> = all.iter().map(|n| n.2).collect();
@@ -261,10 +293,8 @@ pub fn press(
     let mut to = None;
     if moves.right != 0 {
         focus.shown = true;
-        if let Ok(row) = rows.get(entity) {
-            out.write(Pressed(Act::Set(row.0, moves.right)));
-        } else if let Ok(s) = sideways.get(entity) {
-            out.write(Pressed((s.0)(moves.right)));
+        if let Ok(s) = sideways.get(entity) {
+            out.write(Pressed(s.0.by(moves.right)));
         } else {
             to = beside(&spots, i, moves.right);
         }
@@ -409,7 +439,9 @@ pub fn fit(settings: Res<Settings>, windows: Query<&Window>, args: Res<harness::
     let Vec2 { x: wide, y: height } = screen(&windows, &args);
     // A phone held upright is narrow: shrink rather than spill.
     let fit = (height / 600.0).max(1.0) * (wide / 480.0).min(1.0);
-    let want = fit * settings.text_size as f32 / 100.0;
+    // However big the letters, some lines of them must fit.
+    let most = (height / 360.0).max(fit);
+    let want = (fit * settings.text_size as f32 / 100.0).min(most);
     if (scale.0 - want).abs() > 0.001 {
         scale.0 = want;
     }

@@ -127,6 +127,8 @@ mod tests {
         let all: Vec<_> = (0..200).map(Coat::from_seed).collect();
         assert!(all.iter().any(|c| c.length > 1.5) && all.iter().any(|c| c.white == 0.0) && all.iter().any(|c| c.white > 0.45));
         assert!(all.iter().all(|c| !(c.tortie && c.point)));
+        assert_eq!(Coat::dog("fox").map(|c| c.pattern), Some(Pattern::Fox));
+        assert!((0..200).all(|s| Coat::dog_from_seed(s).pattern != Pattern::Fox), "a dog in a fox's coat");
         assert!(Coat::named("nonsense").is_none() && Coat::named("7") == Some(Coat::from_seed(7)));
     }
 }

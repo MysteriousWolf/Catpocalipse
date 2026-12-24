@@ -17,7 +17,7 @@ struct Face {
 
 #[cfg(feature = "fur")]
 fn face(seed: u32) -> Face {
-    let c = catfur::Coat::from_seed(seed);
+    let c = crate::looks::coat::coat(seed);
     let look = |l: LinearRgba| Srgba::from(l).to_vec3();
     // Real fur is darker than a small picture can afford.
     let lift = |v: Vec3| (v * 1.25 + 0.05).min(Vec3::ONE);

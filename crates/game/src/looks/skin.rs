@@ -80,6 +80,7 @@ fn dog_coat(seed: u32, p: Vec3, n: Vec3) -> Vec3 {
     }
 }
 fn cat_coat(seed: u32, p: Vec3) -> Vec3 {
+    let seed = catsim::design::Design::read(seed).map_or(seed, |d| [1, 6, 5, 3, 2, 3, 5, 4][usize::from(d.coat) % 8]);
     let c = [0x8a_6a48, 0xc9_762f, 0x2a_2624, 0x8b_8f96, 0xe6_e0d4, 0x5d_4a3a, 0xb9_9b74][seed as usize % 7];
     let c = crate::style::rgb(c).to_linear().to_vec3();
     c * (0.8 + 0.35 * ((p.z * 120.0).sin() * 0.5 + 0.5))

@@ -1,6 +1,7 @@
 //! Where the world runs. The rest of the client only sees [`Host`], so a server can take the place of the
 //! world in this process: both speak [`ClientMsg`] and answer with [`Frame`]s.
 
+use catsim::design::Design;
 use catsim::protocol::{ClientMsg, clean_text};
 use catsim::view::{Frame, frame_for};
 use catsim::world::{GameEvent, PlayerInput, Save, StoryMission, World};
@@ -31,6 +32,8 @@ pub trait Host: Send + Sync + 'static {
     }
     /// Changes the look of the player's cat before the game starts.
     fn dress(&mut self, _join: &ClientMsg) {}
+    /// Keeps the player's cat on its feet, to be looked at.
+    fn stand(&mut self) {}
     /// Sets the hour and the rain, for pictures and checks.
     fn set_sky(&mut self, _hour: Option<f64>, _rain: Option<f64>) {}
 }
@@ -148,6 +151,11 @@ impl Host for Home {
         self.world.time = hour.unwrap_or(self.world.time);
         self.world.weather.rain = rain.unwrap_or(self.world.weather.rain);
     }
+    fn stand(&mut self) {
+        if let Some(cat) = self.world.player(self.player).map(|p| p.cat).and_then(|c| self.world.cat_mut(c)) {
+            cat.idle = 0.0;
+        }
+    }
     fn dress(&mut self, join: &ClientMsg) {
         let ClientMsg::Join {
             name,
@@ -164,6 +172,7 @@ impl Host for Home {
         };
         if let Some(cat) = self.world.cat_mut(cat) {
             cat.seed = *look;
+            cat.age = Design::read(*look).map_or(cat.age, |d| d.years());
             name.clone_into(&mut cat.name);
         }
         if let Some(c) = self.world.clans.iter_mut().find(|c| c.id == clan_id) {

@@ -123,11 +123,6 @@ pub fn scrim(angle: f32, dark: f32) -> BackgroundGradient {
     )
     .into()
 }
-/// Like [`scrim`], but nothing shows through until near its end.
-pub fn wall(angle: f32) -> BackgroundGradient {
-    let shade = |a: f32| Color::srgba(0.045, 0.043, 0.05, a);
-    LinearGradient::new(angle, vec![ColorStop::percent(shade(0.995), 0.0), ColorStop::percent(shade(0.985), 80.0), ColorStop::percent(shade(0.0), 100.0)]).into()
-}
 /// A dark strip that is soft at both ends, for a line of words in the middle.
 pub fn band(dark: f32) -> BackgroundGradient {
     let shade = |a: f32| Color::srgba(0.03, 0.028, 0.035, a);

@@ -352,7 +352,12 @@ mod voices {
     fn voice(c: &CatView) -> Voice {
         // Cats and dogs count years; a voice is grown at one.
         let kind = if c.species == Kind::Dog { Species::Dog } else { Species::Cat };
-        Voice::new(kind, c.seed, (c.age as f32).min(1.0), c.scale as f32)
+        let voice = Voice::new(kind, c.seed, (c.age as f32).min(1.0), c.scale as f32);
+        let Some(d) = catsim::design::Design::read(c.seed) else { return voice };
+        // Chosen, not drawn: only the choice may move the pitch.
+        let high = f32::from(d.voice) - 3.0;
+        let old = if d.age == 2 { 0.4 } else { 0.05 };
+        Voice { pitch: (high * 0.13).exp2(), body: (high * 0.06).exp2(), rough: old, id: c.id, ..Voice::new(kind, 7, 1.0, 1.0) }
     }
 
     /// How an animal that makes this sound feels, and how much.
@@ -399,9 +404,12 @@ mod voices {
         // Quiet settings and shut menus: say nothing new rather than cut anything off.
         let silent = settings.sounds == 0 || !client.is_real || (client.pace() == 0.0);
 
+        // Whoever chooses a voice wants to hear it, and nothing else.
+        let tries = settings.sounds > 0 && matches!(client.stage, Stage::Create(_));
         for event in &client.news {
-            if silent {
-                break;
+            let own = matches!(event, GameEvent::Sound { sound: SoundKind::Meow, id, .. } if client.frame.as_ref().is_some_and(|f| f.me.cat == *id));
+            if silent && !(tries && own) {
+                continue;
             }
             let (sound, id, at, v) = match event {
                 GameEvent::Break { item, v, .. } => {

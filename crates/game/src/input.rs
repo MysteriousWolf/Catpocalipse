@@ -141,6 +141,15 @@ pub fn gather(
         let notch = if wheel.unit == MouseScrollUnit::Line { 0.35 } else { 0.004 };
         out.grow = (both(&[Equal, NumpadAdd], &[Minus, NumpadSubtract]) + pull(GamepadButton::RightTrigger2) - pull(GamepadButton::LeftTrigger2)) * dt * 1.8 + wheel.delta.y * notch;
         out.pin = nav.ok && client.stage == Stage::Map;
+        // The cat on the turntable turns with whatever drags beside the list.
+        if matches!(client.stage, Stage::Create(_)) {
+            let drag: f32 = pointers.all.iter().filter(|p| !pointers.taken.contains(&p.id)).map(|p| p.moved.x).sum();
+            let push: f32 = pads.iter().map(|p| past_dead(p.right_stick()).x).sum();
+            out.look.x = drag * 0.009 + push * dt * 3.0;
+            if out.look.x != 0.0 {
+                out.idle = 0.0;
+            }
+        }
         if back || pad_tap(GamepadButton::Start) || close {
             say.write(Pressed(Act::Back));
             nav.down = 0;

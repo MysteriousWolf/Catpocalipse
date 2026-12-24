@@ -1,5 +1,6 @@
 //! The title screen's film without the game around it, for quick pictures:
 //! `cargo run -p game --example stage -- --shot /tmp/a.png --size 960x540 --t 2 --act 0 --quality 1`.
+//! For a clip: `--short 3.5` cuts after that many seconds, `--tick 0.05` is the time from one frame to the next.
 //! `--dim 0.5`, `--no-cards`, `--off 3` (hand over after 3 s), `--seed 9`.
 #[path = "../src/stage.rs"]
 #[allow(dead_code)]
@@ -19,7 +20,11 @@ fn main() {
         .insert_resource(catfur::FurSettings { quality: quality as usize, ..default() })
         .insert_resource(Stage { on: true, dim: args.num("dim", 0.0), cards: !args.has("no-cards"), ..default() })
         .add_systems(Startup, eye)
-        .add_systems(Update, leave);
+        .add_systems(Update, (leave, hurry));
+    if args.has("tick") {
+        let tick = std::time::Duration::from_secs_f32(args.num("tick", 0.05));
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(tick));
+    }
     app.run();
 }
 
@@ -45,5 +50,11 @@ fn eye(mut c: Commands, view: Res<harness::View>, quality: Res<catworld::Quality
 fn leave(args: Res<harness::Args>, time: Res<Time>, mut stage: ResMut<Stage>) {
     if args.has("off") && time.elapsed_secs() > args.num("off", 0.0) {
         stage.on = false;
+    }
+}
+
+fn hurry(args: Res<harness::Args>, time: Res<Time>, mut stage: ResMut<Stage>) {
+    if args.has("short") {
+        stage.shot = (time.elapsed_secs() / args.num("short", 4.0)) as usize;
     }
 }

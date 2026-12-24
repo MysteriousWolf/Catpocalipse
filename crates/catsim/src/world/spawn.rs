@@ -1,5 +1,6 @@
 use super::{Car, Clan, World};
 use crate::cat::{Care, Cat, Feelings, Personality, Pose, Posture, Role, Scar, Traits};
+use crate::design::Design;
 use crate::math::{Point, Rng};
 use crate::mind::Mind;
 use crate::movement::Motion;
@@ -264,7 +265,8 @@ struct Nature {
 impl Nature {
     fn of(seed: u32) -> Self {
         let mut r = Rng::new(seed ^ 0x5eed_cafe);
-        let age = r.range(1.5, 11.0);
+        let drawn = r.range(1.5, 11.0);
+        let age = Design::read(seed).map_or(drawn, |d| d.years());
         let personality = Personality {
             skittish: r.unit(),
             outgoing: r.unit(),

@@ -59,6 +59,9 @@ pub fn head_of(c: &CatView) -> Vec3 {
 fn shape_of(c: &CatView) -> Shape {
     // Years to the body's scale, where a year-old cat is grown.
     let age = (c.age as f32 / 1.0).clamp(0.0, 1.0);
+    if let Some(d) = catsim::design::Design::read(c.seed) {
+        return Shape { age: if d.age == 0 { 0.72 } else { 1.0 }, build: d.girth() as f32 };
+    }
     let build = if c.girth > 0.002 { (c.girth as f32 / 0.008).min(1.0) } else { ((c.seed % 7) as f32 - 3.0) * 0.1 };
     Shape { age, build }
 }

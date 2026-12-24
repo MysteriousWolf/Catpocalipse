@@ -3,6 +3,7 @@
 use crate::client::{Client, Stage, Streets};
 use crate::input::{Controls, Device};
 use crate::settings::Settings;
+use bevy::camera::SubCameraView;
 use bevy::prelude::*;
 use catsim::collision::Shape;
 use catsim::movement::Mode;
@@ -81,7 +82,7 @@ pub fn follow(
     controls: Res<Controls>,
     settings: Res<Settings>,
     mut rig: ResMut<CameraRig>,
-    mut eye: Query<(&mut Transform, &mut Projection), With<Eye>>,
+    mut eye: Query<(&mut Transform, &mut Projection, &mut Camera), With<Eye>>,
 ) {
     let Some(me) = client.me() else { return };
     let rig = &mut *rig;
@@ -91,11 +92,23 @@ pub fn follow(
     let velocity = Vec3::new(me.vx as f32, me.vy as f32, me.vz as f32);
     let speed = velocity.xz().length();
     let playing = client.stage.in_game();
+    // Whoever is being dressed stands beside the list, not behind it. The picture slides, the camera stays.
+    let mut tall = false;
+    if let Ok((_, _, mut camera)) = eye.single_mut() {
+        let size = camera.physical_target_size().unwrap_or(UVec2::new(16, 9));
+        tall = size.x < size.y;
+        let part = if tall { Vec2::new(0.0, 0.29) } else { Vec2::new(-0.21, 0.0) };
+        let view = matches!(client.stage, Stage::Create(_)).then(|| SubCameraView { full_size: size, offset: size.as_vec2() * part, size });
+        if camera.sub_camera_view != view {
+            camera.sub_camera_view = view;
+        }
+    }
 
     if !rig.started || rig.whose != me.id {
         rig.started = true;
         rig.whose = me.id;
-        rig.yaw = me.yaw as f32;
+        // On the turntable one wants to see a face first.
+        rig.yaw = me.yaw as f32 + if matches!(client.stage, Stage::Create(_)) { PI - 0.7 } else { 0.0 };
         rig.target = at;
     }
     let first_person = settings.first_person && playing && me.mode != Mode::Down;
@@ -138,9 +151,13 @@ pub fn follow(
             }
         }
     } else {
-        rig.yaw += dt * 0.12;
+        let turned = matches!(client.stage, Stage::Create(_));
+        rig.yaw -= if turned { controls.look.x } else { 0.0 };
+        if !turned || controls.idle > 2.5 {
+            rig.yaw += dt * if turned { 0.3 } else { 0.12 };
+        }
         rig.pitch += (LEVEL - rig.pitch) * ease(2.0, dt);
-        rig.distance += (1.3 - rig.distance) * ease(2.0, dt);
+        rig.distance += (if !turned { 1.3 } else if tall { 2.6 } else { 1.1 } - rig.distance) * ease(2.0, dt);
     }
     rig.yaw = rig.yaw.rem_euclid(TAU);
 
@@ -189,7 +206,7 @@ pub fn follow(
     // Never past a wall, not even while easing.
     rig.reach = rig.reach.min(free.max(NEAREST));
 
-    let Ok((mut place, mut projection)) = eye.single_mut() else {
+    let Ok((mut place, mut projection, _)) = eye.single_mut() else {
         return;
     };
     let t = time.elapsed_secs();

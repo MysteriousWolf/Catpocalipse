@@ -19,7 +19,11 @@ pub enum Tune {
 pub struct Settings {
     /// 0 phone, 1 laptop, 2 desktop.
     pub quality: u8,
-    /// Percent of the screen's own pixels to draw.
+    /// The game picks the quality by how quickly frames come.
+    pub auto: bool,
+    /// It was too slow above this, so it does not try again by itself.
+    pub ceiling: u8,
+    /// Percent.
     pub text_size: u32,
     pub subtitles: bool,
     pub music: u32,
@@ -39,6 +43,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             quality: 1,
+            auto: true,
+            ceiling: 2,
             text_size: 100,
             subtitles: true,
             music: 60,
@@ -89,7 +95,7 @@ impl Line {
             Self::FirstPerson => "Low, close, and full of whiskers",
             Self::Shake => "How much a hit rattles the picture",
             Self::Calm => "Menus and maps hold still",
-            Self::Quality => "Fur, grass and shadows. Counts from the next start",
+            Self::Quality => "Fur changes now, the town at the next start",
         }
     }
     pub fn label(self) -> &'static str {
@@ -104,7 +110,7 @@ impl Line {
             Self::FirstPerson => "See through cat eyes",
             Self::Shake => "Camera shake",
             Self::Calm => "Less motion",
-            Self::Quality => "Picture",
+            Self::Quality => "Quality",
         }
     }
 }
@@ -139,7 +145,10 @@ impl Settings {
             Line::FirstPerson => on(self.first_person),
             Line::Shake => format!("{}%", self.shake),
             Line::Calm => on(self.calm),
-            Line::Quality => ["Potato", "Decent", "Fancy"][self.quality.min(2) as usize].into(),
+            Line::Quality => {
+                let name = ["Potato", "Decent", "Fancy"][self.quality.min(2) as usize];
+                if self.auto { format!("Auto: {name}") } else { name.into() }
+            }
         }
     }
     pub fn step(&mut self, line: Line, by: i32) {
@@ -158,7 +167,16 @@ impl Settings {
             Line::FirstPerson => self.first_person ^= true,
             Line::Shake => self.shake = stepped(self.shake, by, 25, 0, 100),
             Line::Calm => self.calm ^= true,
-            Line::Quality => self.quality = stepped(u32::from(self.quality), by, 1, 0, 2) as u8,
+            Line::Quality => {
+                let at = if self.auto { 0 } else { i32::from(self.quality) + 1 };
+                let to = (at + by).rem_euclid(4);
+                self.auto = to == 0;
+                // Asked again, it tries again.
+                self.ceiling = 2;
+                if to > 0 {
+                    self.quality = to as u8 - 1;
+                }
+            }
         }
     }
 }

@@ -61,7 +61,7 @@ pub fn draw(
     let (Some(frame), Some(me), Ok((camera, place))) = (&client.frame, client.me(), eye.single()) else { return };
     let here = place_of(me);
     let partner = frame.me.partner.as_ref().map(|p| p.id);
-    let calm = client.stage == Stage::Play && controls.wheel.is_none();
+    let calm = client.stage == Stage::Play && !client.scene && controls.wheel.is_none();
     let mut near: Vec<_> = frame
         .cats
         .iter()

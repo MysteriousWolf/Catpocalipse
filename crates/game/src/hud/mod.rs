@@ -14,6 +14,7 @@ use crate::guide::Guide;
 use crate::icons::{Icon, Icons};
 use crate::input::{Controls, Device};
 use crate::minimap::{self, clan_look};
+use crate::settings::Settings;
 use crate::style::*;
 use crate::subtitles::Subtitles;
 use crate::ui::{Act, Press, Thumb, screen};
@@ -117,15 +118,19 @@ pub struct Line(u64);
 pub struct Marker;
 #[derive(Component)]
 pub struct MarkerWords;
+#[derive(Component)]
+pub struct MarkerPlate;
+/// Beside the marker when the place is out of the picture: which way to turn.
+#[derive(Component)]
+pub struct MarkerArrow;
 
 const FACE: f32 = 58.0;
 
 /// A key as it looks on the board.
 fn cap(p: &mut ChildSpawnerCommands, f: &Fonts, label: &str, size: f32) -> Entity {
     let node = Node { min_width: px(size * 1.35), height: px(size * 1.35), padding: pad(6.0, 0.0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border_radius: BorderRadius::all(px(4.0)), flex_shrink: 0.0, ..default() };
-    let mut letters = f.loud(label, size, NIGHT);
-    letters.3.color = Color::NONE;
-    p.spawn((node, BackgroundColor(INK), Solid(1.0))).with_child((CapWords, letters)).id()
+    let (words, font, color, _) = f.loud(label, size, NIGHT);
+    p.spawn((node, BackgroundColor(INK), Solid(1.0))).with_child((CapWords, words, font, color)).id()
 }
 
 pub fn build(
@@ -185,8 +190,12 @@ pub fn build(
             p.spawn((TalkList, Node { align_items: AlignItems::Center, ..column(GAP) }));
         });
         p.spawn((Marker, Node { position_type: PositionType::Absolute, align_items: AlignItems::Center, width: px(60.0), ..column(0.0) }, Visibility::Hidden)).with_children(|p| {
-            p.spawn(icons.node(Icon::Job, 26.0, AMBER));
-            p.spawn((MarkerWords, f.loud("", NOTE, INK)));
+            let plate = Node { width: px(46.0), height: px(46.0), border: UiRect::all(px(3.0)), border_radius: BorderRadius::MAX, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() };
+            p.spawn((MarkerPlate, plate, UiTransform::default(), BackgroundColor(SHADE), BorderColor::all(AMBER))).with_children(|p| {
+                p.spawn(icons.node(Icon::Job, 28.0, AMBER));
+                p.spawn((MarkerArrow, Node { width: px(26.0), height: px(26.0), ..at(7.0, OPEN, 7.0, OPEN, default()) }, icons.on(Icon::Left, AMBER), UiTransform::default(), Visibility::Hidden));
+            });
+            p.spawn((MarkerWords, f.loud("", SMALL, INK)));
         });
         tags::build(p, f);
         thumbs::build(p, &icons);
@@ -205,6 +214,21 @@ pub fn key(device: Device, keys: &'static str, pad: &'static str, thumb: &'stati
 fn say(text: &mut Mut<Text>, new: &str) {
     if text.0 != new {
         text.0 = new.to_owned();
+    }
+}
+
+/// Whether the player listens to somebody. Walking off brings everything back.
+pub fn scene(time: Res<Time>, subtitles: Res<Subtitles>, cards: Res<cards::Cards>, mut client: ResMut<Client>, mut still: Local<f32>) {
+    let speed = client.me().map_or(0.0, |m| m.vx.hypot(m.vz));
+    *still = match client.stage {
+        Stage::Play if speed > 0.25 => 0.0,
+        Stage::Play => *still + time.delta_secs(),
+        _ => 1.0,
+    };
+    let next = client.frame.as_ref().is_some_and(|f| f.me.prompt == "Next");
+    let listens = next || (*still > 0.5 && (subtitles.in_story() || cards.is_up()));
+    if client.scene != listens {
+        client.scene = listens;
     }
 }
 
@@ -235,7 +259,7 @@ pub fn troubles(
 ) {
     let (Some(frame), Some(me)) = (&client.frame, client.me()) else { return };
     for (which, mut f) in &mut all {
-        f.on = bother(*which, me, frame).is_some();
+        f.on = !client.scene && bother(*which, me, frame).is_some();
     }
     for (mut w, mut f, children) in &mut words {
         let Some(new) = bother(w.0, me, frame) else {
@@ -301,7 +325,7 @@ pub fn corner(
     now.level = if want > now.level { (now.level + dt * 4.0).min(want) } else { (now.level - dt * 0.45).max(want) };
     let cooling = want + 0.3 < now.level;
     for mut f in &mut paws {
-        f.on = now.level > 0.35;
+        f.on = now.level > 0.35 && !client.scene;
     }
     for (paw, mut picture, mut place) in &mut one {
         // Filled from the right, as they stand in the corner.
@@ -363,9 +387,10 @@ pub fn place(
             *m = owner.map_or(icons.on(Icon::Paw, FAINT), |o| icons.on(o.0, o.1));
         }
     }
-    last.1 += time.delta_secs();
+    // It waits until everybody has finished talking.
+    last.1 += if client.scene { 0.0 } else { time.delta_secs() };
     for mut f in &mut boxes {
-        f.on = last.1 < 4.5 && client.stage == Stage::Play;
+        f.on = last.1 < 4.5 && !client.scene && client.stage == Stage::Play;
     }
 }
 
@@ -397,7 +422,7 @@ pub fn friend(
 ) {
     let partner = client.partner().filter(|_| client.stage == Stage::Play);
     for mut f in &mut root {
-        f.on = partner.is_some();
+        f.on = partner.is_some() && !client.scene;
     }
     let Some(p) = partner else { return };
     let seed = client.cat(p.id).map(|c| c.seed);
@@ -470,7 +495,7 @@ pub fn middle(
     let down = me.mode == catsim::movement::Mode::Down;
     let new = if down { "Down, not out. Give it a moment." } else { &frame.me.prompt };
     for mut f in &mut prompt {
-        f.on = !new.is_empty();
+        f.on = !new.is_empty() && (!client.scene || new == "Next");
     }
     if !new.is_empty() {
         for mut t in &mut words {
@@ -511,7 +536,7 @@ pub fn middle(
     last.1 += if talking || cards.is_up() { 0.0 } else { dt };
     last.2 = if me.vx.hypot(me.vz) < 0.2 { last.2 + dt } else { 0.0 };
     for mut f in &mut task {
-        f.on = !last.0.is_empty() && !cards.is_up() && (last.1 < 11.0 || (last.2 > 4.0 && !talking));
+        f.on = !last.0.is_empty() && !cards.is_up() && !client.scene && (last.1 < 11.0 || (last.2 > 4.0 && !talking));
     }
 }
 
@@ -545,7 +570,13 @@ pub fn arrange(
     client: Res<Client>,
     mut parts: Query<(&Part, &mut Node, Option<&mut UiTransform>), Without<Fader>>,
     mut faders: Query<(&Part, &mut Node), With<Fader>>,
+    time: Res<Time>,
+    settings: Res<Settings>,
+    mut away: Local<f32>,
 ) {
+    // The map leaves the picture while somebody has something to say.
+    let goal = if client.scene { 1.0 } else { 0.0 };
+    *away = if settings.calm { goal } else { *away + (goal - *away) * ease(7.0, time.delta_secs().min(0.1)) };
     // What bothers a cat stands in a pile on the map, and news on top of that.
     let pile = match (&client.frame, client.me()) {
         (Some(frame), Some(me)) => TROUBLES.iter().filter(|t| bother(t.0, me, frame).is_some()).count() as f32 * 32.0,
@@ -569,9 +600,11 @@ pub fn arrange(
             Part::Status => (EDGE, OPEN, OPEN, EDGE + map + STEP),
             Part::News if touch => (EDGE, OPEN, EDGE + map + STEP, OPEN),
             Part::News => (EDGE, OPEN, OPEN, EDGE + map + STEP + pile),
+            Part::Corner if touch && narrow => (OPEN, EDGE - 6.0, EDGE + if paired { 116.0 } else { 40.0 }, OPEN),
             Part::Corner => (OPEN, if touch { EDGE + 52.0 } else { EDGE }, EDGE - 4.0, OPEN),
             Part::Friend if touch => (OPEN, EDGE - 6.0, EDGE + 44.0, OPEN),
             Part::Friend => (OPEN, EDGE, OPEN, EDGE),
+            Part::Place if touch && narrow => (OPEN, EDGE, EDGE + map + STEP, OPEN),
             Part::Place if touch => (OPEN, EDGE, EDGE + if paired { 118.0 } else { 48.0 }, OPEN),
             Part::Place => (OPEN, EDGE, OPEN, EDGE + 96.0),
             Part::Pause => (OPEN, EDGE - 10.0, EDGE - 10.0, OPEN),
@@ -593,7 +626,8 @@ pub fn arrange(
         let shape_of = match part {
             Part::Map => {
                 let off = minimap::SIDE * 0.5 * (small - 1.0);
-                Some((Vec2::new(off, if touch { off } else { -off }), small))
+                let gone = *away * (map + 60.0);
+                Some((Vec2::new(off, if touch { off - gone } else { gone - off }), small))
             }
             Part::Keys => Some((wide * 0.5 * (1.0 - keys), keys)),
             _ => None,
@@ -657,7 +691,7 @@ pub fn talk(mut commands: Commands, fonts: Res<Fonts>, subtitles: Res<Subtitles>
             .spawn((Line(l.id), Node { padding: pad(34.0, 3.0), max_width: Val::Percent(100.0), ..default() }, band(0.78)))
             .with_children(|p| {
                 p.spawn((fonts.loud("", BODY, l.color), TextLayout::justify(Justify::Center))).with_children(|p| {
-                    p.spawn(fonts.span(format!("{}  ", l.who), BODY, l.color));
+                    p.spawn(fonts.span(format!("{}: ", l.who), BODY, l.color));
                     p.spawn(fonts.span(l.words.clone(), BODY, INK));
                 });
             })
@@ -677,10 +711,12 @@ pub fn goal(
     eye: Query<(&Camera, &Transform), With<Eye>>,
     mut marker: Query<(&mut Node, &mut Visibility), With<Marker>>,
     mut words: Query<&mut Text, With<MarkerWords>>,
+    settings: Res<Settings>,
+    mut pieces: Query<(&mut UiTransform, Has<MarkerPlate>, &mut Visibility), (Or<(With<MarkerPlate>, With<MarkerArrow>)>, Without<Marker>)>,
 ) {
     let (Some(me), Ok((camera, place)), Ok((mut node, mut seen))) = (client.me(), eye.single(), marker.single_mut()) else { return };
     let far = guide.goal.map_or(0.0, |g| g.distance(crate::actors::place_of(me)));
-    let Some(goal) = guide.goal.filter(|_| client.stage == Stage::Play && far > 1.6 && controls.wheel.is_none()) else {
+    let Some(goal) = guide.goal.filter(|_| client.stage == Stage::Play && !client.scene && far > 1.6 && controls.wheel.is_none()) else {
         seen.set_if_neq(Visibility::Hidden);
         return;
     };
@@ -689,18 +725,35 @@ pub fn goal(
     let up = goal + Vec3::Y * (0.55 + far * 0.02);
     let ahead = (up - place.translation).dot(*place.forward()) > 0.1;
     let shown = camera.world_to_viewport(&GlobalTransform::from(*place), up).ok().filter(|_| ahead).map(|p| p / scale.0);
-    let edge = Vec2::new(36.0, 70.0);
+    let edge = Vec2::new(60.0, 74.0);
     let inside = |p: &Vec2| p.x > edge.x && p.x < screen.x - edge.x && p.y > edge.y && p.y < screen.y - edge.y;
-    let at = shown.filter(inside).unwrap_or_else(|| {
+    let here = shown.filter(inside);
+    let mut at = here.unwrap_or_else(|| {
         // Off the picture: at the side to turn to, clear of the map in the corner.
         let to = (up - place.translation).normalize_or_zero();
         let right = to.dot(*place.right());
         let x = if ahead { screen.x * (0.5 + right * 0.9) } else { screen.x * (0.5 + right.signum()) };
         Vec2::new(x.clamp(edge.x, screen.x - edge.x), shown.map_or(screen.y * 0.4, |p| p.y).clamp(edge.y, screen.y * 0.55))
     });
-    let want = (px((at.x - 30.0).round()), px((at.y - 20.0).round()));
+    // Below the map where that is at the top.
+    if controls.device == Device::Touch && at.x < minimap::SIDE + 40.0 {
+        at.y = at.y.max(minimap::SIDE + 62.0);
+    }
+    let want = (px((at.x - 30.0).round()), px((at.y - 23.0).round()));
     if (node.left, node.top) != want {
         (node.left, node.top) = want;
+    }
+    // Out of the picture it asks for attention, with an arrow on the side to turn to.
+    let side = if at.x < screen.x * 0.5 { -1.0 } else { 1.0 };
+    let beat = if here.is_some() || settings.calm { 0.0 } else { (client.clock * 4.0).sin().max(0.0) };
+    for (mut shape, plate, mut seen) in &mut pieces {
+        if plate {
+            shape.set_if_neq(UiTransform::from_scale(Vec2::splat(if here.is_some() { 0.82 } else { 1.0 + 0.12 * beat })));
+        } else {
+            seen.set_if_neq(if here.is_some() { Visibility::Hidden } else { Visibility::Inherited });
+            let turn = if side > 0.0 { std::f32::consts::PI } else { 0.0 };
+            shape.set_if_neq(UiTransform { translation: Val2::px(side * (34.0 + 5.0 * beat), 0.0), rotation: Rot2::radians(turn), ..default() });
+        }
     }
     for mut t in &mut words {
         say(&mut t, &format!("{far:.0} m"));

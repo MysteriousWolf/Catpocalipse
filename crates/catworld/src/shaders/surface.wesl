@@ -22,7 +22,7 @@ import bevy_pbr::prepass::io::FragmentOutput;
 
 const BRICK: i32 = 0; const PLASTER: i32 = 1; const CLAY: i32 = 2; const WOOD: i32 = 3; const GRASSY: i32 = 4; const MOSS: i32 = 5; const SOIL: i32 = 6; const SETTS: i32 = 7; const ASPHALT: i32 = 8;
 const BARK: i32 = 9; const BIRCH: i32 = 10; const LITTER: i32 = 15;
-const GLASS: i32 = 20; const METAL: i32 = 21; const LAMP: i32 = 22; const ROOF: i32 = 23; const PAINT: i32 = 24; const FELT: i32 = 25; const FLAP: i32 = 26; const CAR: i32 = 27; const RUSTY: i32 = 28;
+const GLASS: i32 = 20; const METAL: i32 = 21; const LAMP: i32 = 22; const ROOF: i32 = 23; const PAINT: i32 = 24; const FELT: i32 = 25; const FLAP: i32 = 26; const CAR: i32 = 27; const RUSTY: i32 = 28; const CARD: i32 = 29;
 
 struct Vertex {
     @builtin(instance_index) instance: u32,
@@ -304,12 +304,19 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
             let faded = mix(tint, vec3(luma(tint)) * 1.15, .22 + .2 * big) * (.85 + .3 * t.c.x); s.c = mix(faded * mix(vec3(1.), vec3(.78, .60, .42), halo * .7) * (1. - .55 * grime), mix(vec3(.055, .020, .010), vec3(.22, .085, .028), t.h * .6 + .5 * vnoise(i.uv * 55.) - .1), rust);
             t.r = mix(.48 + .2 * grime, .93, rust); t.n = t.n * mix(.2, 1.1, rust) + (vec2(vnoise(i.uv * 2.6 + 3.), vnoise(i.uv * 2.6 + 41.)) - .5) * .30; t.ao = mix(1., t.ao, rust); porous = .1 + .5 * rust;
         }
+        else if (layer == CARD) {
+            // Brown paper over corrugation: fibres, faint ribs that fade before they shimmer, scuffs and a soft foot.
+            t = hex(i.uv * 1.6, dx * 1.6, dy * 1.6, PLASTER, true); let up = p.y - ground_y(m1); let px = length(dx) + length(dy);
+            let near = smoothstep(.004, .0012, px); let rib = sin(i.uv.y * 1050.) * near; let fibre = vnoise(i.uv * vec2(60., 900.)) * near; let scuff = smoothstep(.62, .80, fbm(i.uv * vec2(9., 14.) + tint.x * 40., 3));
+            s.c = tint * (.93 + .06 * rib + .07 * (fibre - .5) + .14 * (t.c.x - .5) + .10 * big); s.c = mix(s.c, tint * 1.25 + .02, scuff * .35); s.c *= mix(vec3(1.), vec3(.62, .55, .48), smoothstep(.07, .0, up - .03 * big));
+            t.r = .82 + .1 * scuff; t.n = t.n * .22 + vec2(0., cos(i.uv.y * 1050.) * .10 * near) + (vec2(vnoise(i.uv * 5. + 3.), vnoise(i.uv * 5. + 41.)) - .5) * .22; t.ao = 1.; porous = .8;
+        }
         else if (layer == METAL) { t = hex(i.uv * .5, dx * .5, dy * .5, PLASTER, true); s.c = tint * (.92 + .16 * (t.c.x - .5)); t.r = .42 + .25 * wear; t.n *= .15; t.ao = 1.; porous = .1; }
         else if (layer == BARK || layer == BIRCH) { t = tap(i.uv, dx, dy, layer); s.c = t.c * tint; t.n *= 1.25; }
         else { t = hex(i.uv * .85, dx * .85, dy * .85, layer, layer != CLAY); s.c = t.c * 2. * tint; if (layer == PLASTER) { s.c *= .90 + .2 * big; } }
         s.n = normalize(fr * vec3(t.n * mix(1., .45, smoothstep(6., 40., dist)), 1.)); s.r = t.r; s.ao = i.color.a * t.ao; h = t.h;
         var we = wear; @if(WINDY) { we = .55; }
-        s = age(s, p, we, layer != METAL && layer != PAINT && layer != CAR && layer != RUSTY, h, big, m1, g); s = wet(s, g, p, porous, shelter, h);
+        if (layer != CARD) { s = age(s, p, we, layer != METAL && layer != PAINT && layer != CAR && layer != RUSTY, h, big, m1, g); } s = wet(s, g, p, porous, shelter, h);
         s.ao *= mix(.30 + .7 * m1.g, 1., smoothstep(0., .55, p.y - ground_y(m1)));
     }
 }

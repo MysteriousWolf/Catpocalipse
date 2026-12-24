@@ -8,6 +8,7 @@ pub mod ability;
 pub mod cat;
 pub mod collision;
 pub mod deeds;
+pub mod design;
 pub mod math;
 pub mod mind;
 pub mod missions;

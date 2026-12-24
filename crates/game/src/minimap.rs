@@ -258,7 +258,7 @@ pub fn draw(
 /// The colour and mark of a clan by its id.
 pub fn clan_look(frame: &Frame, id: Option<u32>) -> Option<(Icon, Color, &str)> {
     let clan = frame.clans.iter().find(|c| Some(c.id) == id)?;
-    Some((mark_of(&clan.name), bright(clan.color), &clan.name))
+    Some((mark_of(&clan.name, clan.color), bright(clan.color), &clan.name))
 }
 
 #[cfg(test)]

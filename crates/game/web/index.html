@@ -96,13 +96,18 @@
     } catch (e) {
       if (!String(e).includes('Using exceptions for control flow')) throw e;
     }
-    // The first picture takes a moment longer than the first line of code.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    // The game says when its first picture is whole. Should it forget, the page does not wait for ever.
+    const root = document.documentElement;
+    const since = performance.now();
+    const look = () => {
+      if (note.className === 'sorry') return;
+      if (!root.dataset.ready && performance.now() - since < 60000) return void setTimeout(look, 100);
       clearInterval(chat);
       note.className = 'gone';
       setTimeout(() => { if (note.className === 'gone') note.hidden = true; }, 600);
       game.focus();
-    }));
+    };
+    look();
   };
   start().catch(broke);
 </script>

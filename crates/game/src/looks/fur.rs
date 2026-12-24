@@ -15,7 +15,7 @@ pub fn plugin(app: &mut App) {
 fn body_and_coat(rig: &CatRig, seed: u32) -> (Body, Coat) {
     match rig.dog_shape() {
         Some(shape) => (Body::Dog(shape), Coat::dog_from_seed(seed)),
-        None => (Body::Cat(rig.shape()), Coat::from_seed(seed)),
+        None => (Body::Cat(rig.shape()), super::coat::coat(seed)),
     }
 }
 

@@ -4,7 +4,7 @@ use bevy::{asset::RenderAssetUsages, image::{CompressedImageFormats, ImageAddres
 pub const BRICK: u32 = 0; pub const PLASTER: u32 = 1; pub const CLAY: u32 = 2; pub const WOOD: u32 = 3;
 pub const BARK: u32 = 9; pub const BIRCH: u32 = 10; pub const LEAF_APPLE: u32 = 11; pub const LEAF_BIRCH: u32 = 12; pub const LEAF_PRIVET: u32 = 13; pub const LEAF_IVY: u32 = 14; pub const LITTER: u32 = 15;
 // Not textures of their own: the shader builds these from the layers above.
-pub const MOSS: u32 = 5; pub const CAR: u32 = 27; pub const RUSTY: u32 = 28; pub const GLASS: u32 = 20; pub const METAL: u32 = 21; pub const LAMP: u32 = 22; pub const ROOF: u32 = 23; pub const PAINT: u32 = 24; pub const FELT: u32 = 25; pub const FLAP: u32 = 26;
+pub const MOSS: u32 = 5; pub const CAR: u32 = 27; pub const RUSTY: u32 = 28; pub const CARD: u32 = 29; pub const GLASS: u32 = 20; pub const METAL: u32 = 21; pub const LAMP: u32 = 22; pub const ROOF: u32 = 23; pub const PAINT: u32 = 24; pub const FELT: u32 = 25; pub const FLAP: u32 = 26;
 
 const N: usize = 512;
 const LAYERS: usize = 16;

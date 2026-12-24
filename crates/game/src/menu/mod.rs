@@ -1,9 +1,9 @@
-//! Title, new game, pause, settings and the list of keys.
+//! Everything that is read rather than played: title, pause, settings. The bigger pages have files of their own.
 
 use crate::camera::CameraRig;
 use crate::client::{COLORS, Client, Field, Identity, Stage, Streets};
 use crate::host::Home;
-use crate::icons::{Icon, Icons};
+use crate::icons::{Icon, Icons, MARKS};
 use crate::input::{Controls, Device};
 use crate::minimap::clan_look;
 use crate::style::*;
@@ -13,10 +13,15 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use catsim::design::{Design, Trait};
 use catsim::missions::MISSIONS;
 use catsim::protocol::ClientMsg;
 use catsim::world::{Order, PartnerMood, StoryMission};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+
+mod chapters;
+mod create;
+mod keys;
 
 #[derive(Component)]
 pub struct MenuRoot;
@@ -39,6 +44,39 @@ const ADVICE: [&str; 12] = [
     "Naps are part of the plan. They are most of the plan.",
 ];
 
+/// What every page is written with.
+pub struct Page<'a> {
+    pub f: &'a Fonts,
+    pub icons: &'a Icons,
+    made: &'a RefCell<Vec<(Entity, Act)>>,
+    /// The page was there a moment ago, so nothing slides in again.
+    same: bool,
+    wait: Cell<f32>,
+    pub room: Vec2,
+    pub narrow: bool,
+}
+impl Page<'_> {
+    /// The next thing to slide in, a little after the one before.
+    pub fn slide(&self) -> Fader {
+        let from = Vec2::new(-46.0, 0.0);
+        self.wait.set(self.wait.get() + 0.035);
+        if self.same { Fader { now: 1.0, ..Fader::enter(from) } } else { Fader::enter(from).after(self.wait.get()) }
+    }
+    pub fn add(&self, p: &mut ChildSpawnerCommands, fader: Fader, words: &str, size: f32, act: Act) {
+        p.spawn((fader, Node { flex_shrink: 0.0, ..default() })).with_children(|p| self.note(entry(p, self.f, self.icons, words, size, act), act));
+    }
+    /// Remembers what can be pressed, so that keys find their place again.
+    pub fn note(&self, e: Entity, act: Act) {
+        self.made.borrow_mut().push((e, act));
+    }
+    pub fn head(&self, p: &mut ChildSpawnerCommands, fader: Fader, words: &str) {
+        p.spawn((fader, Node { flex_shrink: 0.0, ..default() })).with_child(self.f.title(words, HEAD, INK));
+    }
+    pub fn say(&self, p: &mut ChildSpawnerCommands, fader: Fader, words: String, color: Color) {
+        p.spawn((fader, Node { max_width: px(420.0), margin: UiRect::bottom(px(STEP)), flex_shrink: 0.0, ..default() })).with_child(self.f.text(words, BODY, color));
+    }
+}
+
 type Shown = (Stage, Settings, String, Option<Field>, [bool; 3]);
 
 /// The screens that hang together while a game is open.
@@ -55,7 +93,7 @@ impl Portraits {
 }
 
 /// The name of the game. Its O is a cat, if one looks.
-fn logo(p: &mut ChildSpawnerCommands, f: &Fonts, icons: &Icons, size: f32) {
+pub fn logo(p: &mut ChildSpawnerCommands, f: &Fonts, icons: &Icons, size: f32) {
     p.spawn(Node { flex_shrink: 0.0, ..default() }).with_children(|p| {
         p.spawn(f.title("Catp", size, INK)).with_children(|p| {
             p.spawn(f.heavy("O", size, AMBER));
@@ -71,7 +109,7 @@ fn logo(p: &mut ChildSpawnerCommands, f: &Fonts, icons: &Icons, size: f32) {
 /// Builds the menu for the current screen whenever something on it changed.
 pub fn draw(
     mut commands: Commands,
-    (fonts, icons): (Res<Fonts>, Res<Icons>),
+    (fonts, icons, built): (Res<Fonts>, Res<Icons>, Res<crate::pace::Built>),
     client: Res<Client>,
     settings: Res<Settings>,
     controls: Res<Controls>,
@@ -90,7 +128,7 @@ pub fn draw(
     let order = client.frame.as_ref().map(|f| f.me.order);
     let room = screen(&windows, &args) / scale.0;
     let narrow = room.x < 560.0;
-    let state = format!("{}|{}|{}|{}|{}|{}|{:?}|{order:?}", who.name, who.clan, who.color, who.look, who.address, client.sorry, controls.device);
+    let state = format!("{}|{}|{}|{}|{}|{}|{:?}|{order:?}|{:?}|{}", who.name, who.clan, who.color, who.look, who.address, client.sorry, controls.device, client.keys_of, who.mark);
     let now = (client.stage, settings.clone(), state, client.typing, [client.saved.is_some(), client.story.is_some(), narrow]);
     if shown.as_ref() == Some(&now) {
         return;
@@ -119,12 +157,14 @@ pub fn draw(
     let map = stage == Stage::Map;
     commands.spawn((MenuRoot, full(), GlobalZIndex(8))).with_children(|p| {
         // What is behind stays in sight on the right.
-        if tabbed && !map {
+        let broad = matches!(stage, Stage::Controls | Stage::Settings);
+        let picture = matches!(stage, Stage::Title | Stage::Create(_));
+        if !map && (tabbed || broad || narrow && !picture) {
             p.spawn((full(), BackgroundColor(Color::srgba(0.03, 0.028, 0.035, 0.72))));
         }
         if !map {
             let width = if narrow { 100.0 } else if tabbed { 86.0 } else { 52.0 };
-            let up = narrow && stage == Stage::Title;
+            let up = narrow && matches!(stage, Stage::Title | Stage::Create(_));
             p.spawn((Node { width: Val::Percent(width), ..full() }, scrim(if up { TO_TOP } else { TO_RIGHT }, if tabbed || narrow { 0.96 } else { 0.93 })));
         }
         if tabbed {
@@ -166,31 +206,33 @@ pub fn draw(
         if map {
             return;
         }
-        let top = if tabbed { 84.0 } else { 0.0 };
+        // Trying things on needs the cat in sight, and the way out always at hand.
+        let dressing = matches!(stage, Stage::Create(_));
+        let top = if tabbed { 84.0 } else if dressing && narrow { (room.y * 0.40).round() } else { 0.0 };
+        let foot = if dressing { 58.0 } else { 0.0 };
+        if let Stage::Create(online) = stage {
+            let page = Page { f, icons, made: &made, same, wait: Cell::new(0.1), room, narrow };
+            create::foot(p, &page, online);
+        }
         let list = Node {
             top: px(top),
-            height: px(room.y - top),
-            width: if narrow { Val::Percent(100.0) } else if tabbed { Val::Percent(82.0) } else { px((room.x * 0.44).max(330.0)) },
+            height: px(room.y - top - foot),
+            width: if narrow { Val::Percent(100.0) } else if tabbed || broad { Val::Percent(82.0) } else { px((room.x * 0.44).max(330.0)) },
             padding: UiRect::new(px(EDGE + 14.0), px(EDGE), px(ROOM), px(EDGE + 14.0)),
             overflow: Overflow::scroll_y(),
             ..at(0.0, OPEN, top, OPEN, column(3.0))
         };
         p.spawn((Scrolls, list, ScrollPosition(if same { scrolled } else { Vec2::ZERO }))).with_children(|p| {
-            let mut wait = 0.0;
-            let mut slide = || {
-                wait += 0.035;
-                fresh(Vec2::new(-46.0, 0.0), wait)
-            };
+            let page = Page { f, icons, made: &made, same, wait: Cell::new(0.0), room, narrow };
+            let mut slide = || page.slide();
             let held = |fader| (fader, Node { flex_shrink: 0.0, ..default() });
-            let add = |p: &mut ChildSpawnerCommands, fader: Fader, words: &str, size: f32, act: Act| {
-                p.spawn(held(fader)).with_children(|p| made.borrow_mut().push((entry(p, f, icons, words, size, act), act)));
-            };
-            let head = |p: &mut ChildSpawnerCommands, fader: Fader, words: &str| _ = p.spawn(held(fader)).with_child(f.title(words, HEAD, INK));
-            let say = |p: &mut ChildSpawnerCommands, fader: Fader, words: String, color: Color| _ = p.spawn((fader, Node { max_width: px(420.0), margin: UiRect::bottom(px(STEP)), flex_shrink: 0.0, ..default() })).with_child(f.text(words, BODY, color));
+            let add = |p: &mut ChildSpawnerCommands, fader: Fader, words: &str, size: f32, act: Act| page.add(p, fader, words, size, act);
+            let head = |p: &mut ChildSpawnerCommands, fader: Fader, words: &str| page.head(p, fader, words);
+            let say = |p: &mut ChildSpawnerCommands, fader: Fader, words: String, color: Color| page.say(p, fader, words, color);
             // Room above and below, if there is any. A list too long for the screen begins at its beginning.
             let air = |p: &mut ChildSpawnerCommands| _ = p.spawn(Node { flex_grow: 1.0, ..default() });
             // The title stands at the bottom of a tall screen, under the animals.
-            if stage == Stage::Title || !(tabbed || narrow) {
+            if stage == Stage::Title || !(tabbed || narrow || dressing) {
                 air(p);
             }
             match stage {
@@ -206,6 +248,9 @@ pub fn draw(
                     if let Some(title) = act_one {
                         p.spawn((slide(), Node { padding: UiRect::new(px(24.0), px(0.0), px(0.0), px(GAP)), flex_shrink: 0.0, ..default() })).with_child(f.text(format!("Act one: {title}"), SMALL, FAINT));
                     }
+                    if client.story.is_some() {
+                        add(p, slide(), "Choose a chapter", ENTRY, Act::Chapters);
+                    }
                     if let Some(s) = &client.saved {
                         add(p, slide(), &format!("Go on as {}", s.name), ENTRY, Act::Continue);
                         let turf = s.turf.iter().filter(|t| matches!(t, catsim::world::Holder::Me)).count();
@@ -215,9 +260,6 @@ pub fn draw(
                     add(p, slide(), "Join a friend’s town", ENTRY, Act::Join);
                     add(p, slide(), "Settings", ENTRY, Act::ShowSettings);
                     add(p, slide(), "Keys and buttons", ENTRY, Act::ShowControls);
-                    if client.story.is_some() {
-                        add(p, slide(), "Start the story over", ENTRY, Act::StoryOver);
-                    }
                 }
                 Stage::Sure(story) => {
                     head(p, slide(), "Start over?");
@@ -226,30 +268,9 @@ pub fn draw(
                     add(p, slide(), "Better not", ENTRY, Act::Back);
                     add(p, slide(), "Start over", ENTRY, Act::ReallyNew);
                 }
-                Stage::Create(online) => {
-                    head(p, slide(), if online { "Who is knocking?" } else { "Who are you?" });
-                    let field = |field, label: &str, value: &str| {
-                        let cursor = if client.typing == Some(field) { "_" } else { "" };
-                        format!("{label}: {value}{cursor}")
-                    };
-                    add(p, slide(), &field(Field::Name, "Name", &who.name), ENTRY, Act::EditName);
-                    add(p, slide(), "Another name", BODY, Act::NextName);
-                    add(p, slide(), &field(Field::Clan, "Clan", &who.clan), ENTRY, Act::EditClan);
-                    add(p, slide(), "Another clan", BODY, Act::NextClan);
-                    p.spawn((slide(), Node { column_gap: px(10.0), align_items: AlignItems::Center, flex_shrink: 0.0, ..default() })).with_children(|p| {
-                        made.borrow_mut().push((entry(p, f, icons, "Clan colour", BODY, Act::NextColor(1)), Act::NextColor(1)));
-                        p.spawn(icons.node(Icon::Paw, 28.0, rgb(COLORS[who.color % COLORS.len()])));
-                    });
-                    add(p, slide(), "Another coat", ENTRY, Act::NextLook(1));
-                    if online {
-                        let address = if who.address.is_empty() { "ws://..." } else { &who.address };
-                        add(p, slide(), &field(Field::Address, "Address", address), BODY, Act::EditAddress);
-                        add(p, slide(), "Knock", ENTRY, Act::JoinNow);
-                    } else {
-                        add(p, slide(), "Out you go", ENTRY, Act::Begin);
-                    }
-                    add(p, slide(), "Back", ENTRY, Act::Back);
-                }
+                Stage::Create(online) => create::draw(p, &page, &client, online),
+                Stage::Join => create::join(p, &page, &client, portraits.get(client.who.look, &mut images)),
+                Stage::Chapters => chapters::draw(p, &page, &client),
                 Stage::Paused => {
                     let two = Node { column_gap: px(44.0), row_gap: px(ROOM), flex_wrap: FlexWrap::Wrap, flex_shrink: 0.0, ..default() };
                     p.spawn(two).with_children(|p| {
@@ -303,16 +324,17 @@ pub fn draw(
                             let edge = BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.10));
                             p.spawn((fader, Node { flex_direction: FlexDirection::Column, flex_shrink: 0.0, ..default() })).with_children(|p| {
                                 let e = p
-                                    .spawn((Press(act), Row(*line), Entry { calm: INK }, node, edge))
+                                    .spawn((Press(act), Sideways(act), Entry { calm: INK }, node, edge))
                                     .with_children(|p| {
                                         p.spawn((Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, ..default() }, UiTransform::default())).with_children(|p| {
                                             p.spawn(f.loud(line.label(), BODY, INK));
-                                            p.spawn(f.text(line.why(), NOTE, FAINT));
+                                            let late = *line == Line::Quality && built.0 != settings.quality;
+                                            p.spawn(if late { f.text("Fur has changed. The town follows at the next start", NOTE, AMBER) } else { f.text(line.why(), NOTE, FAINT) });
                                         });
                                         p.spawn(row(STEP)).with_children(|p| {
                                             let step = |p: &mut ChildSpawnerCommands, by: i32| {
                                                 let node = Node { width: px(34.0), height: px(34.0), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() };
-                                                p.spawn((Press(Act::Set(*line, by)), Lit::default(), node)).with_child((icons.node(Icon::Left, 17.0, INK), UiTransform::from_rotation(Rot2::radians(if by > 0 { std::f32::consts::PI } else { 0.0 }))));
+                                                p.spawn((Press(Act::Set(*line, by)), Inner, Lit::default(), node)).with_child((icons.node(Icon::Left, 17.0, INK), UiTransform::from_rotation(Rot2::radians(if by > 0 { std::f32::consts::PI } else { 0.0 }))));
                                             };
                                             step(p, -1);
                                             p.spawn(Node { min_width: px(if narrow { 62.0 } else { 96.0 }), justify_content: JustifyContent::Center, ..default() }).with_child((f.loud(settings.value(*line), BODY, AMBER), TextLayout::justify(Justify::Center)));
@@ -329,16 +351,7 @@ pub fn draw(
                         p.spawn(held(slide())).with_children(|p| made.borrow_mut().push((entry(p, f, icons, "Back", ENTRY, Act::Back), Act::Back)));
                     }
                 }
-                Stage::Controls => {
-                    head(p, slide(), "Keys and buttons");
-                    for (what, how) in keys(controls.device) {
-                        p.spawn((slide(), Node { column_gap: px(ROOM), flex_shrink: 0.0, ..default() })).with_children(|p| {
-                            p.spawn(Node { width: px(150.0), flex_shrink: 0.0, ..default() }).with_child(f.loud(*how, SMALL, AMBER));
-                            p.spawn(f.text(*what, SMALL, INK));
-                        });
-                    }
-                    add(p, slide(), "Back", ENTRY, Act::Back);
-                }
+                Stage::Controls => keys::draw(p, &page, client.keys_of.unwrap_or(controls.device)),
                 Stage::Knocking => {
                     head(p, slide(), "Knocking...");
                     say(p, slide(), "Someone will open. Or not. Cats.".into(), INK);
@@ -346,7 +359,7 @@ pub fn draw(
                 }
                 Stage::Play | Stage::Map => {}
             }
-            if !(tabbed || narrow) {
+            if !(tabbed || narrow || dressing) {
                 air(p);
             }
         });
@@ -509,60 +522,8 @@ fn stats(p: &mut ChildSpawnerCommands, f: &Fonts, icons: &Icons, client: &Client
     });
 }
 
-fn keys(device: Device) -> &'static [(&'static str, &'static str)] {
-    match device {
-        Device::Pad => &[
-            ("Walk", "Left stick"),
-            ("Look around", "Right stick"),
-            ("Run", "RT, or press the stick"),
-            ("Sneak", "LT"),
-            ("Leap. Hold for more", "A"),
-            ("Swipe", "X"),
-            ("Eat, mark, pick up", "Y"),
-            ("Slow blink. It means love", "B"),
-            ("Signature trick", "RB"),
-            ("Hiss. Hold for the wheel", "LB"),
-            ("Meow, or be the other cat", "D-pad left"),
-            ("Clan: come, stay, attack", "D-pad up, down, right"),
-            ("Eyes of a cat", "Press right stick"),
-            ("Map", "Select"),
-            ("Pause", "Start"),
-        ],
-        Device::Touch => &[
-            ("Walk. Push far to run", "Left thumb"),
-            ("Look around", "Right thumb"),
-            ("Hold for a bigger leap", "The arrow"),
-            ("Claws", "The claw"),
-            ("Sneak while held", "The low cat"),
-            ("Eat, mark, pick up", "The paw"),
-            ("Meow. Hold for more to say", "The head"),
-            ("Signature trick", "The star"),
-            ("Lick off ticks. Hold still", "The drop"),
-            ("Be the other cat", "Tap the portrait"),
-        ],
-        Device::Keys => &[
-            ("Walk", "W A S D"),
-            ("Look around", "Mouse"),
-            ("Run", "Shift"),
-            ("Sneak", "C or right click"),
-            ("Leap. Hold for more", "Space"),
-            ("Swipe", "Click or J"),
-            ("Eat, mark, pick up", "E"),
-            ("Slow blink. It means love", "F"),
-            ("Signature trick", "R"),
-            ("Hiss", "Q"),
-            ("Meow. Hold for the wheel", "V"),
-            ("Wash. Gets ticks off", "G"),
-            ("Be the other cat", "X"),
-            ("Clan: come, stay, attack", "1  2  3"),
-            ("Eyes of a cat", "T"),
-            ("Map", "Tab or M"),
-            ("Pause", "Escape or P"),
-        ],
-    }
-}
-
 fn start(client: &mut Client, rig: &mut CameraRig) {
+    client.keys_of = None;
     client.is_real = true;
     client.sorry.clear();
     client.go(Stage::Play);
@@ -591,6 +552,7 @@ pub fn decide(
                 if let Some(save) = &client.saved {
                     client.host = Box::new(Home::resume(save));
                     client.in_story = false;
+                    client.replay = false;
                     start(client, &mut rig);
                 }
             }
@@ -602,25 +564,45 @@ pub fn decide(
                     (None, None) => Box::new(Home::story(seed)),
                 };
                 client.in_story = true;
+                client.replay = false;
                 start(client, &mut rig);
                 client.save();
             }
             Act::ReallyNew if client.stage == Stage::Sure(true) => {
                 client.host = Box::new(Home::story(seed));
                 client.in_story = true;
+                client.replay = false;
                 start(client, &mut rig);
                 client.save();
             }
             Act::Swap => client.host.send(ClientMsg::Switch),
             Act::NewGame if client.saved.is_some() => client.go(Stage::Sure(false)),
             Act::NewGame | Act::ReallyNew => {
+                *rig = CameraRig::default();
                 client.go(Stage::Create(false));
                 client.host = Box::new(Home::new(seed, &client.who.join()));
             }
-            Act::Join => client.go(Stage::Create(true)),
+            Act::Join => {
+                client.sorry.clear();
+                client.go(Stage::Join);
+            }
+            Act::DressUp => {
+                client.host = Box::new(Home::new(seed, &client.who.join()));
+                *rig = CameraRig::default();
+                client.go(Stage::Create(true));
+            }
+            Act::Chapters => client.go(Stage::Chapters),
+            Act::Replay(mission) => {
+                client.host = Box::new(Home::mission(seed, mission));
+                client.in_story = true;
+                client.replay = true;
+                start(client, &mut rig);
+            }
+            Act::KeysFor(device) => client.keys_of = Some(device),
             Act::Begin => {
                 client.host = Box::new(Home::new(seed, &client.who.join()));
                 client.in_story = false;
+                client.replay = false;
                 start(client, &mut rig);
                 client.save();
             }
@@ -630,10 +612,7 @@ pub fn decide(
                     client.sorry.clear();
                     client.go(Stage::Knocking);
                 }
-                Err(why) => {
-                    client.sorry = why;
-                    client.go(Stage::Title);
-                }
+                Err(why) => client.sorry = why,
             },
             Act::Back => {
                 let to = match client.stage {
@@ -643,8 +622,10 @@ pub fn decide(
                     Stage::Settings | Stage::Controls => client.before,
                     Stage::Knocking => {
                         client.host = Box::new(Home::new(seed, &client.who.join()));
-                        Stage::Title
+                        Stage::Join
                     }
+                    Stage::Create(true) => Stage::Join,
+                    Stage::Sure(true) => Stage::Chapters,
                     _ => Stage::Title,
                 };
                 if client.typing.take().is_none() {
@@ -670,16 +651,36 @@ pub fn decide(
             }
             Act::ToTitle => {
                 client.save();
-                client.is_real = false;
-                client.host = crate::client::backdrop(client.story.as_ref().or(client.saved.as_ref()), seed, &client.who);
+                client.leave(seed);
                 client.go(Stage::Title);
             }
-            Act::NextLook(by) => {
-                client.who.look = (client.who.look as i32 + by).rem_euclid(1000) as u32;
+            Act::Pick(which, value) => dressed = client.who.wear(which, value),
+            Act::Step(which, by) => {
+                let steps = i32::from(which.steps());
+                let now = i32::from(client.who.design().get(which)) + by;
+                // Colours go round, sliders end.
+                let round = matches!(which, Trait::Coat | Trait::Eyes | Trait::Pattern);
+                dressed = client.who.wear(which, if round { now.rem_euclid(steps) } else { now.clamp(0, steps - 1) } as u8);
+            }
+            Act::Random => {
+                let n = time.elapsed().subsec_nanos() ^ time.elapsed().as_secs() as u32;
+                client.who.look = Design::random(n).pack();
                 dressed = true;
             }
-            Act::NextColor(by) => {
+            Act::PickColor(n) => {
+                client.who.color = usize::from(n) % COLORS.len();
+                dressed = true;
+            }
+            Act::PickMark(n) => {
+                client.who.mark = n % MARKS.len() as u8;
+                dressed = true;
+            }
+            Act::StepColor(by) => {
                 client.who.color = (client.who.color as i32 + by).rem_euclid(COLORS.len() as i32) as usize;
+                dressed = true;
+            }
+            Act::StepMark(by) => {
+                client.who.mark = (i32::from(client.who.mark) + by).rem_euclid(MARKS.len() as i32) as u8;
                 dressed = true;
             }
             Act::NextName => client.who.name = other(&time, &client.who.name, |i| i.name),
@@ -696,6 +697,8 @@ pub fn decide(
         if dressed {
             let join = client.who.join();
             client.host.dress(&join);
+            // Try it out.
+            client.speaks |= matches!(act, Act::Pick(Trait::Voice, _) | Act::Step(Trait::Voice, _));
         }
     }
 }

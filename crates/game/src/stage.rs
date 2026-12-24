@@ -122,28 +122,28 @@ pub static SHOTS: [Shot; 6] = [
         cards: &[("Jinx", "Bad luck. Mostly yours."), ("Thorn", "She is fine. Stop asking.")],
     },
     Shot {
-        hour: 18.35, air: air(0.62, 0.22, 0.5, 0.9), wind: 2.4, seconds: 10.0,
+        hour: 18.35, air: air(0.62, 0.22, 0.5, 1.0), wind: 2.4, seconds: 10.0,
         place: |_| (Vec2::new(0.0, 26.0), 0.0),
-        build: gang, focus: v(0.0, 0.2, -1.0), size: Vec2::new(1.35, 0.46), from: v(-0.25, 0.15, 1.3), to: v(-0.1, 0.13, 3.9), walk: 0.26, clear: 2.6,
-        grade: [0.35, -0.012, 0.9, 1.12], f_stop: 1.4,
+        build: gang, focus: v(0.0, 0.25, -1.0), size: Vec2::new(1.24, 0.46), from: v(-0.25, 0.15, 1.3), to: v(-0.1, 0.13, 3.9), walk: 0.26, clear: 2.6,
+        grade: [0.15, -0.012, 0.9, 1.12], f_stop: 1.4,
         cards: &[("Brick", "He is not shouting. That is his voice.")],
     },
     Shot {
         hour: 20.5, air: air(0.3, 0.16, 0.4, 0.5), wind: 1.2, seconds: 10.0,
         place: yard,
-        build: throne, focus: v(0.0, 0.72, 0.0), size: Vec2::new(1.1, 0.66), from: v(0.5, 0.62, 2.6), to: v(0.05, 0.68, 2.25), walk: 0.0, clear: 2.2,
-        grade: [0.9, 0.0, 1.05, 1.08], f_stop: 1.2,
+        build: throne, focus: v(0.05, 0.72, 0.0), size: Vec2::new(1.12, 0.66), from: v(0.5, 0.62, 2.6), to: v(0.05, 0.68, 2.25), walk: 0.0, clear: 2.2,
+        grade: [-0.15, 0.0, 1.1, 1.05], f_stop: 1.3,
         cards: &[("The fox", "Works nights. Do not ask.")],
     },
     Shot {
         hour: 6.7, air: air(0.45, 0.42, 0.6, 0.5), wind: 0.8, seconds: 9.0,
         place: |_| (Vec2::new(18.0, 54.3), -FRAC_PI_2),
-        build: partners, focus: v(0.02, 0.44, 0.0), size: Vec2::new(1.15, 0.98), from: v(-0.2, 0.34, 2.9), to: v(0.4, 0.3, 2.7), walk: 0.0, clear: 2.6,
-        grade: [0.0, -0.005, 0.9, 1.12], f_stop: 1.4,
+        build: partners, focus: v(-0.07, 0.44, 0.0), size: Vec2::new(1.2, 0.98), from: v(-0.2, 0.34, 2.9), to: v(0.4, 0.3, 2.7), walk: 0.0, clear: 2.6,
+        grade: [-0.55, -0.005, 0.95, 1.1], f_stop: 1.4,
         cards: &[("Tiny and Pip", "One of them is dangerous.")],
     },
     Shot {
-        hour: 22.0, air: air(0.3, 0.0, 0.3, 0.9), wind: 2.2, seconds: 11.0,
+        hour: 22.0, air: air(0.3, 0.0, 0.3, 0.9), wind: 1.3, seconds: 11.0,
         place: shop_window,
         build: advert, focus: v(0.0, 0.70, 0.0), size: Vec2::new(0.55, 0.48), from: v(-0.25, 0.62, 1.75), to: v(0.12, 0.66, 1.5), walk: 0.0, clear: 1.8,
         grade: [-1.2, 0.0, 1.1, 1.08], f_stop: 1.2,
@@ -490,10 +490,10 @@ fn gang(s: &mut Set) {
     let pose = CatPose { pos: s.at(v(-0.66, 0.0, -1.85)), yaw, vel: way, anger: 0.4, ..default() };
     s.cast(Who { pace, ..Who::dog("terrier", DogShape::terrier()) }, pose, Look::Camera, Floor::Earth);
     // Somebody, next to the lamp.
-    let lamp = s.plan.0.items.iter().filter(|i| i.kind == ItemType::Lamp).map(|i| i.xz()).filter(|p| s.root.translation.z - p.y > 6.0)
+    let lamp = s.plan.0.items.iter().filter(|i| i.kind == ItemType::Lamp).map(|i| i.xz()).filter(|p| s.root.translation.z - p.y > 30.0)
         .min_by(|a, b| a.distance(s.root.translation.xz()).total_cmp(&b.distance(s.root.translation.xz())));
     if let Some(l) = lamp {
-        let at = v(l.x - 0.42, 0.0, l.y + 0.25);
+        let at = v(l.x + 0.5, 0.0, l.y + 0.3);
         let pose = CatPose { pos: at.with_y(s.earth(at.x, at.z)), yaw: yaw - 0.35, posture: Posture::Sit, ..default() };
         s.cast(Who { star: false, ..Who::cat(13, 0.88, 0.0) }, pose, Look::Ahead, Floor::Earth);
     }
@@ -503,7 +503,7 @@ fn gang(s: &mut Set) {
     s.lamp(v(2.0, 1.4, -3.2), v(0.0, 0.2, -0.6), TEAL, 2.6, false);
     s.air(12, |r| Puff { from: v(1.5 - r * 0.5, 0.05, -3.2 - r * 1.6), drift: v(1.0 + r, 1.7, 0.4), size: (0.4, 2.6), life: 6.0, phase: 0.0, strength: 0.17, color: LinearRgba::rgb(0.75, 0.62, 0.5) });
     s.air(8, |r| Puff { from: v(-1.9 - r * 0.4, 0.02, -4.5 - r * 2.0), drift: v(1.5 + r, 1.2, 0.3), size: (0.5, 2.2), life: 7.0, phase: 0.0, strength: 0.13, color: LinearRgba::rgb(0.45, 0.6, 0.66) });
-    let paper = s.paints.add(StandardMaterial { base_color: Color::srgb(0.7, 0.67, 0.6), perceptual_roughness: 0.95, double_sided: true, cull_mode: None, ..default() });
+    let paper = s.paints.add(StandardMaterial { base_color: Color::srgb(0.7, 0.67, 0.6), emissive: LinearRgba::rgb(0.5, 0.46, 0.4), perceptual_roughness: 0.95, double_sided: true, cull_mode: None, ..default() });
     for k in 0..7 {
         let r = (k as f32 * 0.618_034).fract();
         let scrap = Scrap { from: s.at(v(-2.6 - r, 0.03, -2.9 + r * 2.0)), drift: s.root.rotation * v(5.2 + r, 0.0, 0.7), life: 5.0 + 2.0 * r, phase: k as f32 / 7.0 };
@@ -521,12 +521,14 @@ fn throne(s: &mut Set) {
     place.rotation *= Quat::from_rotation_z(-FRAC_PI_2);
     s.solid(props::bin(&bin, &look), place);
     let seat = s.at(Vec3::ZERO).y + 0.31 + size.x * 0.5;
-    let mut fox = glam(s.at(v(0.2, 0.0, -0.04)), s.turned(-FRAC_PI_2 + 0.1), GlamPose::Lounge, Mood::SMUG, false);
+    let mut fox = glam(s.at(v(0.26, 0.0, -0.04)), s.turned(-FRAC_PI_2 + 0.1), GlamPose::Lounge, Mood::SMUG, false);
     fox.pos.y = seat;
-    let (paw, way) = s.cast(Who::dog("fox", DogShape::fox()), fox, Look::Camera, Floor::Flat(seat));
+    // Three quarters: head on, a fox has no nose to be proud of.
+    let past = s.at(v(-2.3, 1.15, 2.0));
+    let (paw, way) = s.cast(Who::dog("fox", DogShape::fox()), fox, Look::At(past), Floor::Flat(seat));
     // The fish lies under the paw nearer to the camera, tail first.
-    let silver = StandardMaterial { base_color: Color::srgb(0.62, 0.66, 0.68), metallic: 0.55, perceptual_roughness: 0.28, ..default() };
-    s.painted(fish_mesh(), silver, Transform::from_translation((paw - way * 0.01 + s.root.rotation * v(0.0, 0.0, 0.055)).with_y(seat + 0.024)).with_rotation(Quat::from_rotation_y(way.x.atan2(way.z) - 0.25)));
+    let silver = StandardMaterial { base_color: Color::srgb(0.62, 0.66, 0.68), metallic: 0.55, perceptual_roughness: 0.28, double_sided: true, cull_mode: None, ..default() };
+    s.painted(fish_mesh(), silver, Transform::from_translation((paw + way * 0.10 + s.root.rotation * v(0.0, 0.0, 0.055)).with_y(seat + 0.034)).with_rotation(Quat::from_rotation_y(way.x.atan2(way.z) + PI - 0.3) * Quat::from_rotation_z(1.15)));
     // What the bin had to say.
     for (k, (x, z)) in [(0.62, 0.3), (0.85, -0.1), (0.72, 0.62), (-0.75, 0.55)].into_iter().enumerate() {
         let kind = [ItemType::Bottle, ItemType::Box, ItemType::Bottle, ItemType::Box][k];
@@ -539,8 +541,8 @@ fn throne(s: &mut Set) {
     s.solid(props::lamp(&lamp, &look), s.stand(v(-0.95, 0.0, -0.8), 0.0));
     let star = v(0.0, 0.95, 0.0);
     s.lamp(v(-0.75, 2.9, -0.6), star, SODIUM, 2.2, true);
-    s.lamp(v(1.5, 1.5, 2.4), star, WHITE, 0.6, false);
-    s.lamp(v(1.7, 1.5, -2.0), star, TEAL, 2.3, false);
+    s.lamp(v(-1.1, 1.3, 2.4), star, WHITE, 0.9, false);
+    s.lamp(v(1.7, 1.5, -2.0), star, TEAL, 1.9, false);
     harbour(s);
     s.air(8, |r| Puff { from: v(-2.6 + r * 4.0, 0.1, -3.0 - r * 3.0), drift: v(0.9, 0.35, 0.0), size: (1.6, 3.0), life: 9.0, phase: 0.0, strength: 0.07, color: LinearRgba::rgb(0.5, 0.6, 0.68) });
 }
@@ -569,20 +571,20 @@ fn harbour(s: &mut Set) {
 fn fish_mesh() -> Mesh {
     let mut b = Builder::new();
     let m = Mat::new(textures::PAINT, Vec3::ONE, 0.0);
-    let flat = |b: &mut Builder, f: &mut dyn FnMut(&mut Builder)| b.with(bevy::math::Affine3A::from_scale_rotation_translation(v(1.0, 0.55, 1.0), Quat::from_rotation_x(FRAC_PI_2), Vec3::ZERO), |b| f(b));
+    let flat = |b: &mut Builder, f: &mut dyn FnMut(&mut Builder)| b.with(bevy::math::Affine3A::from_scale_rotation_translation(v(1.0, 1.0, 0.55), Quat::from_rotation_x(FRAC_PI_2), Vec3::ZERO), |b| f(b));
     flat(&mut b, &mut |b| {
         let prof: Vec<Vec2> = (0..=14).map(|k| { let t = k as f32 / 14.0; Vec2::new(0.042 * (t * PI * 0.94 + 0.02).sin().max(0.0).powf(0.75) * (1.0 - 0.35 * t) + 0.004 * t, t * 0.3 - 0.15) }).collect();
         b.lathe(&prof[3..], 18, m);
         b.lathe(&prof[..4], 18, Mat::new(textures::PAINT, v(0.32, 0.38, 0.42), 0.0));
     });
     for side in [-1.0f32, 1.0] {
-        for (at, r, white) in [(v(side * 0.021, 0.013, -0.115), 0.0065, 1.0), (v(side * 0.023, 0.0155, -0.116), 0.0045, 0.01)] {
+        for (at, r, white) in [(v(0.005, side * 0.0085, -0.112), 0.0065, 1.0), (v(0.005, side * 0.0115, -0.1125), 0.0045, 0.01)] {
             let ball: Vec<Vec2> = (0..=6).map(|k| { let a = k as f32 / 6.0 * PI; Vec2::new(r * a.sin(), -r * a.cos()) }).collect();
             b.moved(at, 0.0, |b| b.lathe(&ball, 8, Mat::new(0, Vec3::splat(white), 0.0)));
         }
     }
     for up in [-1.0f32, 1.0] {
-        let (a, c, d) = (v(0.0, 0.002, 0.13), v(up * 0.05, 0.075, 0.20), v(up * 0.004, 0.045, 0.18));
+        let (a, c, d) = (v(0.0, 0.002, 0.10), v(up * 0.055, 0.004, 0.20), v(up * 0.004, 0.003, 0.17));
         for f in [1.0f32, -1.0] { let y = v(0.0, 0.002 * f, 0.0); let q = if up * f > 0.0 { [a + y, d + y, c + y, a + y] } else { [a + y, c + y, d + y, a + y] }; b.quad(q, [Vec2::ZERO; 4], m); }
     }
     b.build()
@@ -601,7 +603,7 @@ fn partners(s: &mut Set) {
     let star = v(0.0, 0.45, 0.0);
     s.lamp(v(-1.8, 1.5, 2.4), star, WHITE, -0.1, true);
     s.lamp(v(1.9, 1.7, -2.4), star, WARM, 2.2, false);
-    s.lamp(v(-1.9, 1.6, -2.4), star, TEAL, 1.8, false);
+    s.lamp(v(-1.9, 1.6, -2.4), star, TEAL, 0.9, false);
     s.air(7, |r| Puff { from: v(-3.0 + 5.0 * r, 0.15, -3.0 - 3.0 * r), drift: v(0.8, 0.12, 0.0), size: (2.0, 3.2), life: 10.0, phase: 0.0, strength: 0.09, color: LinearRgba::rgb(0.85, 0.8, 0.74) });
 }
 
@@ -614,11 +616,11 @@ fn advert(s: &mut Set) {
     let mut her = glam(s.at(v(0.0, 0.0, -0.02)), s.turned(0.0), GlamPose::Shampoo, Mood::SMOULDER, false);
     her.pos.y = seat;
     let mut who = Who::cat(77, 1.0, 0.0);
-    who.coat = Coat { length: 1.8, ..Coat::named("point").expect("a known coat") };
+    who.coat.length = 1.65;
     s.cast(who, her, Look::Ahead, Floor::Flat(seat));
     // The shutter is down, and shines a little.
     let mut b = Builder::new();
-    for k in 0..26 { let y = 0.45 + k as f32 * 0.085; b.cuboid(v(-2.4, y, -0.035), v(2.4, y + 0.079, 0.0), 0.012, Mat::new(textures::CAR, rgb(0x1d2a30), 0.3)); }
+    for k in 0..26 { let y = 0.45 + k as f32 * 0.085; b.cuboid(v(-2.4, y, -0.035), v(2.4, y + 0.079, 0.0), 0.012, Mat::new(textures::PLASTER, rgb(0x223038), 0.3)); }
     s.solid(b.build(), s.stand(v(0.0, 0.0, -0.86), 0.0));
     // The sign in the window: a fish, a wave, and a word nobody in this town can read.
     let tube = |s: &mut Set, points: &[Vec3], color: LinearRgba| {
@@ -627,17 +629,16 @@ fn advert(s: &mut Set) {
         let at = s.stand(v(0.0, -0.56, -0.80), 0.0);
         s.glowing(b.build(), color, at);
     };
-    let (pink, teal) = (LinearRgba::rgb(26.0, 2.6, 10.0), LinearRgba::rgb(1.8, 15.0, 18.0));
-    let body: Vec<Vec3> = (0..=44).map(|k| { let a = k as f32 / 44.0 * TAU; v(0.47 + 0.23 * a.cos(), 1.50 + 0.105 * a.sin() * (1.0 + 0.35 * a.cos()), 0.0) }).collect();
+    let (pink, teal) = (LinearRgba::rgb(13.0, 0.9, 4.6), LinearRgba::rgb(0.5, 5.5, 7.0));
+    let body: Vec<Vec3> = (0..=44).map(|k| { let a = k as f32 / 44.0 * TAU; v(0.46 + 0.20 * a.cos(), 1.50 + 0.105 * a.sin() * (1.0 + 0.35 * a.cos()), 0.0) }).collect();
     tube(s, &body, pink);
-    tube(s, &[v(0.25, 1.50, 0.0), v(0.12, 1.60, 0.0), v(0.155, 1.50, 0.0), v(0.12, 1.40, 0.0), v(0.25, 1.50, 0.0)], pink);
+    tube(s, &[v(0.27, 1.50, 0.0), v(0.175, 1.58, 0.0), v(0.20, 1.50, 0.0), v(0.175, 1.42, 0.0), v(0.27, 1.50, 0.0)], pink);
     let wave = |y: f32| (0..=60).map(|k| { let x = k as f32 / 60.0; v(-0.72 + 1.6 * x, y + 0.035 * (x * 30.0).sin(), 0.0) }).collect::<Vec<_>>();
-    tube(s, &wave(1.22), teal);
-    tube(s, &wave(1.10), teal);
-    let eye: Vec<Vec3> = (0..=14).map(|k| { let a = k as f32 / 14.0 * TAU; v(0.60 + 0.015 * a.cos(), 1.53 + 0.015 * a.sin(), 0.0) }).collect();
+    tube(s, &wave(1.12), teal);
+    let eye: Vec<Vec3> = (0..=14).map(|k| { let a = k as f32 / 14.0 * TAU; v(0.58 + 0.012 * a.cos(), 1.53 + 0.015 * a.sin(), 0.0) }).collect();
     tube(s, &eye, teal);
     let star = v(0.0, 0.72, 0.0);
-    s.lamp(v(-1.2, 1.55, 1.7), star, WHITE, 0.9, true);
+    s.lamp(v(-1.2, 1.55, 1.7), star, WHITE, 1.5, true);
     s.lamp(v(1.3, 1.5, -0.62), star, PINK, 3.6, false);
     s.lamp(v(-1.3, 1.3, -0.62), star, TEAL, 3.4, false);
 }
@@ -657,7 +658,7 @@ fn retired(s: &mut Set) {
     s.lamp(v(-1.5, 1.6, 2.0), star, WHITE, -0.4, false);
     s.lamp(v(1.2, 2.2, -1.8), star, WARM, 1.8, true);
     s.air(5, |r| Puff { from: v(0.2 + 0.7 * r, 1.0, -0.9 - 0.5 * r), drift: v(0.05, 0.0, 0.0), size: (0.5, 0.5), life: 14.0, phase: 0.0, strength: 0.10, color: LinearRgba::rgb(1.0, 0.86, 0.6) });
-    let orange = s.paints.add(StandardMaterial { base_color: Color::srgb(0.95, 0.42, 0.08), perceptual_roughness: 0.8, double_sided: true, cull_mode: None, ..default() });
+    let orange = s.paints.add(StandardMaterial { base_color: Color::srgb(0.93, 0.45, 0.10), unlit: true, cull_mode: None, ..default() });
     let wing = s.meshes.add(wing_mesh());
     let fly = Butterfly { around: s.at(v(-0.36, 0.70, 0.10)) };
     s.c.spawn((OnSet, fly, Transform::default(), Visibility::default())).with_children(|p| {
@@ -669,14 +670,20 @@ fn wing_mesh() -> Mesh {
     let mut b = Builder::new();
     let m = Mat::new(0, Vec3::ONE, 0.0);
     let edge = Mat::new(0, Vec3::splat(0.05), 0.0);
-    for (at, r, long) in [(v(0.020, 0.0, 0.010), 0.021, 1.15f32), (v(0.015, 0.0, -0.013), 0.016, 1.0)] {
+    // Each is an egg with its broad end away from the body.
+    for (at, r, to) in [(v(0.023, 0.0, 0.013), 0.019, 0.75f32), (v(0.016, 0.0, -0.012), 0.0135, -0.7)] {
         for (k, m) in [(1.0f32, edge), (0.8, m)] {
-            for i in 0..10 {
-                let p = |i: i32| { let a = i as f32 / 10.0 * TAU; at + v(a.cos() * r * long, if k < 1.0 { 0.0006 } else { 0.0 }, a.sin() * r) * v(k, 1.0, k) };
+            for i in 0..24 {
+                let p = |i: i32| {
+                    let a = i as f32 / 24.0 * TAU;
+                    let far = r * (1.0 + 0.32 * (a - to).cos() + 0.13 * (3.0 * (a - to)).cos()) * k;
+                    at + v(a.cos() * far, if k < 1.0 { 0.0006 } else { 0.0 }, a.sin() * far)
+                };
                 b.quad([at + v(0.0, if k < 1.0 { 0.0006 } else { 0.0 }, 0.0), p(i + 1), p(i), at], [Vec2::ZERO; 4], m);
             }
         }
     }
+    b.tube(&[v(0.0, 0.0, -0.024), v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.018)], &[0.0012, 0.0030, 0.0022], 6, edge, None, true);
     b.build()
 }
 /// A wheelbarrow with a sack and straw in it. Its wheel is at -x, the handles at +x.
@@ -710,7 +717,7 @@ fn barrow() -> Mesh {
     let straw = Mat::new(textures::WOOD, v(1.5, 1.25, 0.6), 0.2);
     for k in 0..70 {
         let r = |n: f32| ((k as f32 + 1.0) * n).fract();
-        let (x, z, a) = (-0.30 + 0.56 * r(0.618), -0.18 + 0.36 * r(0.414), r(0.732) * TAU);
+        let (x, z, a) = (-0.22 + 0.46 * r(0.618), -0.16 + 0.32 * r(0.414), r(0.732) * TAU);
         let e = v(a.cos() * 0.09, 0.012 + 0.03 * r(0.27), a.sin() * 0.09);
         let c = v(x, 0.455, z);
         b.tube(&[c - e * v(1.0, 0.2, 1.0), c + e], &[0.0022; 2], 4, straw, None, false);
@@ -795,7 +802,7 @@ fn direct(
         return;
     }
     if run.before.is_none() {
-        run.before = Some((*hour, *weather, wind.clone(), fur.clone()));
+        run.before = Some((*hour, *weather, *wind, fur.clone()));
         (run.curtain, run.fades) = (1.0, true);
     }
     let want = stage.shot % SHOTS.len();
@@ -978,8 +985,10 @@ fn film(
             }
         }
         if quality.0 > 0 {
-            let want = DepthOfField { mode: DepthOfFieldMode::Gaussian, focal_distance: far, aperture_f_stops: shot.f_stop, max_depth: 60.0, ..default() };
+            let want = DepthOfField { mode: DepthOfFieldMode::Gaussian, focal_distance: far, aperture_f_stops: shot.f_stop * 2.2, max_depth: 60.0, ..default() };
             if let Some(mut b) = blur { *b = want } else { c.entity(e).insert(want); }
+        } else if blur.is_some() {
+            c.entity(e).remove::<DepthOfField>();
         }
     }
 }
@@ -1002,7 +1011,7 @@ fn letter(
     mut curtain: Query<(&mut Node, &mut BackgroundColor, &mut Visibility), (With<Curtain>, Without<Dim>, Without<Card>)>,
     mut dim: Query<(&mut BackgroundColor, &mut Visibility), (With<Dim>, Without<Curtain>, Without<Card>)>,
     mut cards: Query<(Entity, &Card, &mut UiTransform, &Children)>,
-    mut words: Query<&mut TextColor>,
+    mut words: Query<(&mut TextColor, &mut TextShadow)>,
 ) {
     let all = Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() };
     let Ok((mut node, mut shade, mut seen)) = curtain.single_mut() else {
@@ -1040,24 +1049,30 @@ fn letter(
             continue;
         };
         there = true;
-        let k = ((age - 0.5) / 0.35).clamp(0.0, 1.0).min(((each - 0.4 - age) / 0.3).clamp(0.0, 1.0));
+        let k = ((age - 0.5) / 0.35).clamp(0.0, 1.0).min(((each - 0.4 - age) / 0.3).clamp(0.0, 1.0)) * (1.0 - run.curtain).clamp(0.0, 1.0);
         at.translation = Val2::px((1.0 - k) * 26.0, 0.0);
         for part in parts {
-            if let Ok(mut color) = words.get_mut(*part) {
+            if let Ok((mut color, mut shadow)) = words.get_mut(*part) {
                 color.0.set_alpha(k);
+                shadow.color.set_alpha(0.55 * k * k);
             }
         }
     }
     let Some((s, n, ..)) = up.filter(|_| !there) else { return };
     let font = font.get_or_insert_with(|| fonts.add(Font::from_bytes(include_bytes!("../assets/BarlowCondensed-Bold.ttf").to_vec())));
-    let wide = eyes.iter().next().and_then(|c| c.logical_viewport_size()).is_none_or(|s| s.x > s.y * 1.2);
-    let (name, line) = SHOTS[s].cards[n];
+    let screen = eyes.iter().next().and_then(|c| c.logical_viewport_size()).unwrap_or(Vec2::new(1280.0, 720.0));
+    let wide = screen.x > screen.y * 1.2;
+    // A phone on its side has room for the menu and the picture, no more.
+    if wide && screen.y < 480.0 {
+        return;
+    }
+    let Some(&(name, line)) = stage.names().get(n) else { return };
     let place = if wide {
         Node { position_type: PositionType::Absolute, left: Val::Vw(40.0), bottom: Val::Vh(3.5), flex_direction: FlexDirection::Column, align_items: AlignItems::FlexStart, ..default() }
     } else {
         Node { position_type: PositionType::Absolute, right: Val::Vw(5.0), top: Val::Vh(3.0), flex_direction: FlexDirection::Column, align_items: AlignItems::FlexEnd, ..default() }
     };
-    let words = |text: String, size: f32, color: Color| (Text::new(text), TextFont::from_font_size(size).with_font(font.clone()), TextColor(color.with_alpha(0.0)), TextShadow { offset: Vec2::splat(2.0), color: Color::srgba(0.0, 0.0, 0.0, 0.55) });
+    let words = |text: String, size: f32, color: Color| (Text::new(text), TextFont::from_font_size(size).with_font(font.clone()), TextColor(color.with_alpha(0.0)), TextShadow { offset: Vec2::splat(2.0), color: Color::NONE });
     c.spawn((Card(s, n), place, GlobalZIndex(-1), UiTransform::default(), children![
         words(name.to_uppercase(), if wide { 48.0 } else { 36.0 }, Color::srgb(1.0, 0.74, 0.22)),
         words(line.into(), if wide { 21.0 } else { 18.0 }, Color::srgb(0.97, 0.95, 0.90)),

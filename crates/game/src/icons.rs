@@ -360,13 +360,17 @@ impl Icons {
 }
 
 /// The mark of a clan. Those with a street of their own have one that suits them.
-pub fn mark_of(clan: &str) -> Icon {
+/// What a player's clan may put on its flag.
+pub const MARKS: [Icon; 8] = [Icon::Paw, Icon::Fish, Icon::Claw, Icon::Heart, Icon::Star, Icon::Drop, Icon::Eye, Icon::Tick];
+
+/// The clans of the story have marks of their own. Those of players carry a number in the top byte of the colour.
+pub fn mark_of(clan: &str, color: u32) -> Icon {
     match clan {
         "Dockyard Toms" => Icon::Anchor,
         "Velvet Paws" => Icon::Crown,
         "Night Shift" => Icon::Moon,
         "Brick’s gang" => Icon::Bin,
-        _ => Icon::Paw,
+        _ => MARKS[(color >> 24) as usize % MARKS.len()],
     }
 }
 

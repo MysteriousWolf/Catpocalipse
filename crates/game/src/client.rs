@@ -2,11 +2,12 @@
 
 use crate::camera::CameraRig;
 use crate::host::{Home, Host, Update};
-use crate::input::Controls;
+use crate::input::{Controls, Device};
 use crate::store;
 use crate::ui::{Pointers, Thumb};
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
+use catsim::design::{Design, Trait};
 use catsim::names::CAT_NAMES;
 use catsim::protocol::{ClientMsg, PROTOCOL};
 use catsim::town::Town;
@@ -19,6 +20,10 @@ pub enum Stage {
     Title,
     /// Choosing a name and a coat. `true` when joining a server.
     Create(bool),
+    /// Whose town, and at what address.
+    Join,
+    /// The story so far, to play again.
+    Chapters,
     /// "Really throw the old game away?" `true` for the story.
     Sure(bool),
     Play,
@@ -52,6 +57,8 @@ pub struct Identity {
     pub name: String,
     pub clan: String,
     pub color: usize,
+    /// Which of [`MARKS`](crate::icons::MARKS) the clan wears.
+    pub mark: u8,
     pub look: u32,
     pub address: String,
 }
@@ -79,16 +86,29 @@ impl Identity {
             name: pick(&CAT_NAMES, 2_654_435_761),
             clan: pick(&CLANS, 1_103_515_245),
             color: (n >> 3) as usize % COLORS.len(),
-            look: n % 900 + 1,
+            mark: (n >> 6) as u8 % 8,
+            look: Design::random(n).pack(),
             address: String::new(),
         }
+    }
+    pub fn design(&self) -> Design {
+        Design::read(self.look).unwrap_or_default()
+    }
+    /// Changes one thing about the cat. False if it was like that already.
+    pub fn wear(&mut self, which: Trait, value: u8) -> bool {
+        let mut design = self.design();
+        design.set(which, value);
+        let changed = design.pack() != self.look;
+        self.look = design.pack();
+        changed
     }
     pub fn join(&self) -> ClientMsg {
         ClientMsg::Join {
             v: PROTOCOL,
             name: self.name.clone(),
             clan: self.clan.clone(),
-            color: COLORS[self.color % COLORS.len()],
+            // The mark travels in the byte a colour leaves empty.
+            color: COLORS[self.color % COLORS.len()] | u32::from(self.mark) << 24,
             look: self.look,
         }
     }
@@ -111,6 +131,14 @@ pub struct Client {
     pub story: Option<Save>,
     /// Whether the open game is the story.
     pub in_story: bool,
+    /// A chapter played again: nothing of it is kept.
+    pub replay: bool,
+    /// Seconds until a chapter played again is over and the list comes back.
+    closing: Option<f32>,
+    /// Looking up the keys of another device than the one in use.
+    pub keys_of: Option<Device>,
+    /// The cat on the turntable says something.
+    pub speaks: bool,
     /// Where a new story starts, if not at its beginning. For checks.
     pub mission: Option<StoryMission>,
     pub who: Identity,
@@ -120,6 +148,8 @@ pub struct Client {
     pub thumbs_before: HashSet<Thumb>,
     /// Shows whom the player will be, until a game starts.
     pub is_real: bool,
+    /// Somebody speaks and the player listens: the picture belongs to them alone.
+    pub scene: bool,
     pub since_save: f32,
     /// World seconds since the start, for things that come and go.
     pub clock: f32,
@@ -163,12 +193,17 @@ impl Client {
             saved,
             story,
             in_story: false,
+            replay: false,
+            closing: None,
+            keys_of: None,
+            speaks: false,
             mission: None,
             who,
             typing: None,
             sorry,
             thumbs_before: HashSet::default(),
             is_real: false,
+            scene: false,
             since_save: 0.0,
             clock: 0.0,
         }
@@ -194,9 +229,15 @@ impl Client {
         let still = self.host.can_pause() && self.is_real && self.stage != Stage::Play;
         if still { 0.0 } else { self.frame.as_ref().map_or(1.0, |f| f.pace as f32) }
     }
+    /// Shuts the game that is open. The town goes on behind the menus.
+    pub fn leave(&mut self, seed: u32) {
+        self.is_real = false;
+        self.closing = None;
+        self.host = backdrop(self.story.as_ref().or(self.saved.as_ref()), seed, &self.who);
+    }
     pub fn save(&mut self) {
         self.since_save = 0.0;
-        if !self.is_real {
+        if !self.is_real || self.replay {
             return;
         }
         let Some(text) = self.host.save() else { return };
@@ -209,6 +250,8 @@ impl Client {
     }
 }
 
+/// The end card has its six seconds first.
+const ENDING: f32 = 6.8;
 const SAVE_EVERY: f32 = 12.0;
 
 pub fn advance(
@@ -226,7 +269,10 @@ pub fn advance(
     client.news.clear();
     client.thumbs_before.clone_from(&pointers.held);
     let playing = client.stage == Stage::Play;
-    let input = if playing { controls.world(rig.yaw) } else { PlayerInput::default() };
+    let input = if playing { controls.world(rig.yaw) } else { PlayerInput { meow: std::mem::take(&mut client.speaks), ..PlayerInput::default() } };
+    if matches!(client.stage, Stage::Create(_)) {
+        client.host.stand();
+    }
     let stands_still = client.is_real && !playing && client.host.can_pause();
     let seconds = if stands_still { 0.0 } else { f64::from(dt.min(0.1)) };
     match client.host.advance(seconds, &input) {
@@ -243,14 +289,24 @@ pub fn advance(
             client.sorry = why;
             client.is_real = false;
             client.host = Box::new(Home::new(streets.0.seed, &client.who.join()));
-            client.go(Stage::Title);
+            client.go(Stage::Join);
         }
+    }
+    if client.replay && client.news.iter().any(|e| matches!(e, GameEvent::Card { score: Some(_), .. })) {
+        client.closing = Some(ENDING);
     }
     for event in &client.news {
         match event {
             GameEvent::Break { item, .. } => streets.0.set_broken(*item, true),
             GameEvent::Restore { item } => streets.0.set_broken(*item, false),
             _ => {}
+        }
+    }
+    if playing && let Some(left) = &mut client.closing {
+        *left -= dt;
+        if *left < 0.0 {
+            client.leave(streets.0.seed);
+            client.go(Stage::Chapters);
         }
     }
     if playing {
