@@ -32,17 +32,24 @@ pub struct Recipe {
     pub face: fn(Vec3) -> bool, pub face_z: f32, pub face_at: Vec3,
     /// Triangles per level of detail.
     pub tris: [usize; 4],
+    /// Last touch on the fine mesh, before weights.
+    pub finish: fn(&mut Mesh),
     /// Share of triangles kept in teeth and claws.
     pub hard_ratio: f32,
 }
 fn cat() -> Recipe {
-    Recipe { prims: body::skin(), hard: skeleton::hard_parts(), lo: vec3(-0.09, -0.006, -0.455), hi: vec3(0.09, 0.365, 0.3), muscles: &crate::muscles::MUSCLES, coat: body::coat, loose: body::loose, face: |p| p.z > 0.2 && p.y > 0.22, face_z: 0.2, face_at: vec3(0.0, 0.282, 0.2), tris: [17000, 6500, 1900, 620], hard_ratio: 0.12 }
+    Recipe { prims: body::skin(), hard: skeleton::hard_parts(), lo: vec3(-0.09, -0.006, -0.455), hi: vec3(0.09, 0.365, 0.3), muscles: &crate::muscles::MUSCLES, coat: body::coat, loose: body::loose, face: |p| p.z > 0.2 && p.y > 0.22, face_z: 0.2, face_at: vec3(0.0, 0.282, 0.2), tris: [17000, 6500, 1900, 620], hard_ratio: 0.12, finish: body::thin_ears }
 }
 pub fn skin() -> Pack { bake(cat()) }
 pub fn dog() -> Pack { bake(dog::recipe()) }
+/// The mesher rounds off what is smaller than its cells. This pulls the face back onto the true surface, so that
+/// nostrils, lips and the rims of the eyes keep their edges.
+fn refine(m: &mut Mesh, prims: &[Prim], face: fn(Vec3) -> bool) {
+    m.pos = par(m.pos.len(), |i| { let (p, n) = (m.pos[i], m.nrm[i]); if !face(p) { return p; } let loc = near(prims, p, 0.004); let mut q = p; for _ in 0..3 { q -= n * evaluate(&loc, q) * 0.8; } p + (q - p).clamp_length_max(0.0007) });
+}
 fn bake(rc: Recipe) -> Pack {
     let prims = &rc.prims;
-    let m = mesh(prims, rc.lo, rc.hi, 0.00165);
+    let mut m = mesh(prims, rc.lo, rc.hi, 0.00165); refine(&mut m, prims, rc.face); (rc.finish)(&mut m); let m = m;
     let n = m.pos.len();
     eprintln!("skin: {n} vertices, {} triangles", m.idx.len() / 3);
     struct Vert { bones: Influence, mus: [(usize, f32); 2], coat: body::Coat, ao: f32 }
@@ -77,7 +84,7 @@ fn bake(rc: Recipe) -> Pack {
     for it in 0..80 {
         w = par(n, |i| {
             let p = m.pos[i];
-            if (rc.face)(p) || (p.y < 0.03 && it > 2) || (p.y < 0.125 && it > 15) || (it > 43 && p.z < 0.05) || adj[i].is_empty() { return w[i].clone(); }
+            if (rc.face)(p) || (p.y < 0.03 && it > 2) || (p.y < if p.z > 0.0 { 0.108 } else { 0.125 } && it > 15) || (it > 43 && p.z < 0.05) || adj[i].is_empty() { return w[i].clone(); }
             let k = 0.62 / adj[i].len() as f32;
             let mut a: Influence = w[i].iter().map(|x| (x.0, x.1 * 0.38)).collect();
             for j in &adj[i] { for (b, v) in &w[*j as usize] { match a.iter_mut().find(|a| a.0 == *b) { Some(a) => a.1 += v * k, None => a.push((*b, v * k)) } } }

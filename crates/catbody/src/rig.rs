@@ -98,7 +98,7 @@ pub struct CatRig {
     terrain: [f32; 2],
     air_time: f32,
     // Head.
-    head_yaw: Spring, head_pitch: Spring, head_roll: Spring, neck: Spring, head_y: Spring, neck_bend: f32, jaw: f32, ears: [Spring; 2], ear_turn: [f32; 2], gaze: Vec3, eyes: Vec2, blink: f32, flat: f32,
+    head_yaw: Spring, head_pitch: Spring, head_roll: Spring, neck: Spring, head_y: Spring, neck_bend: f32, jaw: f32, jaw_shut: f32, ears: [Spring; 2], ear_turn: [f32; 2], gaze: Vec3, eyes: Vec2, blink: f32, flat: f32,
     act_w: f32, act_was: Act,
     /// `Signs`, eased.
     sg: Signs, sg_blink: Spring, tread: f32, breath: f32, sigh: f32, flick: [f32; 2], burst: f32, shake: [f32; 2],
@@ -111,11 +111,11 @@ fn limb(i: usize) -> usize { LIMB0[i % 2] + if i < 2 { 0 } else { 5 } }
 fn side(i: usize) -> f32 { if i % 2 == 0 { 1.0 } else { -1.0 } }
 
 impl CatRig {
-    pub fn new(shape: Shape, seed: u32) -> CatRig { CatRig::build(&CAT, Rest::new(shape), shape, None, seed) }
+    pub fn new(shape: Shape, seed: u32) -> CatRig { let mut r = CatRig::build(&CAT, Rest::new(shape), shape, None, seed); r.fit_jaw(); r }
     /// A dog. Draw it with `dog.bin`; everything else works as for a cat.
     pub fn new_dog(shape: DogShape, seed: u32) -> CatRig {
         let mut r = CatRig::build(&DOG, shape.rest(), Shape { age: shape.age, build: shape.build }, Some(shape), seed);
-        r.scale = shape.size(); r.frame.claws = 1.0; r.frame.pupil = 0.8; r
+        r.scale = shape.size(); r.frame.claws = 1.0; r.frame.pupil = 0.8; r.fit_jaw(); r
     }
     fn build(plan: &'static Plan, rest: Rest, shape: Shape, dog_shape: Option<DogShape>, seed: u32) -> CatRig {
         let s = |x: f32| Spring { x, v: 0.0 };
@@ -129,7 +129,7 @@ impl CatRig {
             yh: rest.stand[0], yf: rest.stand[1], vh: 0.0, vf: 0.0, th: s(rest.stand[0]), tf: s(rest.stand[1]),
             pitch: 0.0, tuck_pelvis: s(0.0), flex: s(0.0), bend: s(0.0), sway: s(0.0), roll_h: s(0.0), roll_f: s(0.0), yaw_h: s(0.0), yaw_f: s(0.0), blade: [s(0.0); 2], mid: [0.0; 4],
             crouch: s(0.0), sit: s(0.0), loaf: s(0.0), sleep: s(0.0), tuck: [s(0.0); 2], climb: s(0.0), down: s(0.0), air: 0.0, arch: s(0.0), narrow: 0.0, charge: s(0.0), brace: 0.0, fall: 0.0, tail_floor: 0.0, terrain: [0.0; 2], air_time: 0.0,
-            head_yaw: s(0.0), head_pitch: s(0.0), head_roll: s(0.0), neck: s(0.6), head_y: s(rest.head[SKULL].y), neck_bend: 0.0, jaw: 0.0, ears: [s(0.0); 2], ear_turn: [0.0; 2], gaze: Vec3::ZERO, eyes: Vec2::ZERO, blink: 1.0 + rng.f() * 4.0, flat: 0.0,
+            head_yaw: s(0.0), head_pitch: s(0.0), head_roll: s(0.0), neck: s(0.6), head_y: s(rest.head[SKULL].y), neck_bend: 0.0, jaw: 0.0, jaw_shut: plan.face.jaw_open, ears: [s(0.0); 2], ear_turn: [0.0; 2], gaze: Vec3::ZERO, eyes: Vec2::ZERO, blink: 1.0 + rng.f() * 4.0, flat: 0.0,
             act_w: 0.0, act_was: Act::None, sg: Signs::default(), sg_blink: s(0.0), tread: 0.0, breath: 0.0, sigh: 0.0, flick: [0.3, 0.6], burst: 0.0, shake: [0.0; 2], tail: vec![[Spring::default(); 2]; CAUDAL], tail_aim: vec![Vec2::ZERO; CAUDAL], tail_q: vec![Quat::IDENTITY; CAUDAL], tail_base: Default::default(), soft: Default::default(), soft_at: Default::default(), mus: vec![Spring::default(); plan.muscles.len()], mus_at: Default::default(),
             rng, rest,
         }
@@ -140,6 +140,15 @@ impl CatRig {
         if s == self.shape { return; }
         self.shape = s;
         self.rest = if let Some(d) = &mut self.dog_shape { d.age = s.age; d.build = s.build; d.rest() } else { Rest::new(s) };
+        self.fit_jaw();
+    }
+    /// How far the baked, open jaw turns until lip meets lip. A muzzle that is pressed shorter or drawn longer
+    /// after baking changes that angle; with a fixed one, puppies and short-faced dogs would stand with an open mouth.
+    fn fit_jaw(&mut self) {
+        let b = &self.plan.bones; let o = b[MANDIBLE].head; let shut = b[SKULL].head + self.plan.face.lip;
+        let wide = o + rx(self.plan.face.jaw_open) * (shut - o);
+        let up = self.rest.warp[SKULL] * (self.morph(shut) - o); let low = self.rest.warp[MANDIBLE] * (self.morph(wide) - o);
+        self.jaw_shut = (-low.y).atan2(low.z) - (-up.y).atan2(up.z);
     }
     pub fn dog_shape(&self) -> Option<DogShape> { self.dog_shape }
     /// Shapes a rest-pose point of the baked head to this animal's age and muzzle, before skinning.
@@ -728,7 +737,7 @@ impl CatRig {
         }
         let dv = ankle - hip; let dl = dv.length().clamp(least * 0.8, a + b - 1e-4); let dir = dv.normalize_or(-Vec3::Y);
         let cos = ((a * a + dl * dl - b * b) / (2.0 * a * dl)).clamp(-1.0, 1.0);
-        let out = sd * if fore { 0.14 + loaf * 0.25 + groom * 0.2 + climb * 0.8 } else { 0.24 + sit * 0.45 + loaf * 0.12 + climb * 0.5 };
+        let out = sd * if fore { 0.14 + sat(crouch) * 0.30 + loaf * 0.25 + groom * 0.2 + climb * 0.8 } else { 0.24 + sit * 0.45 + loaf * 0.12 + climb * 0.5 } * if fore { 1.0 } else { 1.0 - 1.25 * sat(sd * self.sg.lean) * sit }; // a neighbour leaves no room for the knee
         // The bend lies in the plane of the limb: elbow behind, knee in front, both a little out.
         let across = gq * Vec3::X; let mut hint = dir.cross(across);
         // Folded right up under the hip that plane is undefined: the knee simply points forward.
@@ -837,7 +846,7 @@ impl CatRig {
         if !self.is_dog() { self.frame.tongue = damp(self.frame.tongue, sat(sg.lick) * smooth(0.5 + 0.8 * (t * TAU * 1.25 + 0.4).sin()), 30.0, h); }
         let open = if self.is_dog() { self.dog_jaw(s, h) } else { open };
         self.jaw = damp(self.jaw, open, 26.0, h);
-        self.local[MANDIBLE] = rx(self.jaw - self.plan.face.jaw_open); self.fk(MANDIBLE, MANDIBLE);
+        self.local[MANDIBLE] = rx(self.jaw - self.jaw_shut); self.fk(MANDIBLE, MANDIBLE);
         let hard = matches!(s.act, Act::Hiss | Act::Hit) as u8 as f32;
         self.flat = damp(self.flat, sat(s.anger.max(s.fear * 0.8).max(hard).max(gal * 0.4).max(sg.ears_back)), 9.0, h);
         if self.is_dog() { self.dog_ears(s, h); } else { for k in 0..2 {
@@ -907,7 +916,7 @@ impl CatRig {
             let lash = (t * hz * TAU - u * 3.4).sin() * amp * (0.3 + u);
             let side = bal * if i < 6 { 0.115 } else { 0.025 } + lash + if i > 3 { wrap_y * 1.25 } else if i > 0 { wrap_y * 0.9 } else { 0.0 } + if wagging > 0.0 && i < 7 { wag * wagging * mix(0.20, 0.05, i as f32 / 6.0) } else { 0.0 } + if i < 4 { self.shake_roll(1.2) * 0.6 } else { 0.0 };
             // A resting tail lies where its weight takes it.
-            let dn = q.inverse() * -Vec3::Y * mix(0.14, 0.34, loaf * (1.0 - sleep)) * sat(lying * 1.5 - 0.5); let (lift, side) = (lift + dn.y, side + dn.x);
+            let dn = q.inverse() * -Vec3::Y * mix(0.14, 0.34, if self.is_dog() { 0.0 } else { loaf * (1.0 - sleep) }) * sat(lying * 1.5 - 0.5); let (lift, side) = (lift + dn.y, side + dn.x);
             // Muscle tone changes smoothly.
             let aim = &mut self.tail_aim[i]; *aim = aim.lerp(vec2(lift, side), 1.0 - (-mix(7.0, 40.0, sat(wagging * 3.0)) * h).exp()); let aim = *aim;
             let (x, y) = (q * Vec3::X, q * Vec3::Y);

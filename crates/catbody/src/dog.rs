@@ -63,7 +63,7 @@ pub(crate) fn plan() -> Plan {
     let bones = bones(); let o = bones[SKULL].head; let muscles = muscles(&bones);
     Plan {
         kind: Kind::Dog, bones, muscles,
-        face: Face { eye: [1.0, -1.0].map(|s| at(o, s * 16.8, 17.0, 49.5)), eye_axis: [1.0, -1.0].map(|s: f32| vec3(s * 0.50, 0.10, 1.0).normalize()), eye_r: EYE_R, jaw_open: JAW_OPEN, mouth: vec3(0.004, -0.026, 0.104) },
+        face: Face { eye: [1.0, -1.0].map(|s| at(o, s * 16.8, 17.0, 49.5)), eye_axis: [1.0, -1.0].map(|s: f32| vec3(s * 0.50, 0.10, 1.0).normalize()), eye_r: EYE_R, jaw_open: JAW_OPEN, lip: vec3(0.0, -0.0085, 0.0880), mouth: vec3(0.004, -0.026, 0.104) },
         habits: Habits { flex: 0.5, bend: 0.62, fore_z: -0.030, hind_z: -0.020, lie: [0.112, 0.112], sleep: [0.110, 0.108], sit: 0.095, stride: 0.93, neck: 0.10, sphinx: true, curl_up: 0.0 },
     }
 }
@@ -141,7 +141,10 @@ impl DogShape {
                 }
             }
         };
-        Rest::build(bones, factor, k * 0.008 + fat * 0.004)
+        let mut r = Rest::build(bones, factor, k * 0.008 + fat * 0.004);
+        // The lips are part of the head and grow with it.
+        for b in LIPS { r.warp[b] = r.warp[SKULL]; }
+        r
     }
 }
 /// Body scale of a dog that stands half a metre at the withers.

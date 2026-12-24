@@ -103,14 +103,14 @@ pub fn hard_parts() -> Vec<Group> {
     let mut g = Vec::new();
     let head = |bone: usize, mat: u8, p: Prim| Group { bone, mat, prims: vec![p.scaled(head_origin(), HEAD_SCALE)] };
     for (k, (s, _)) in SIDES.iter().enumerate() {
-        g.push(head(SKULL, 0, c(h(s * 6.2, -7.0, 74.0), h(s * 6.4, -17.5, 73.0), 0.0018, 0.0004, 0.001)));
-        g.push(head(MANDIBLE, 0, c(jaw(s * 4.9, -12.0, 71.0), jaw(s * 5.3, -5.0, 72.0), 0.0016, 0.0004, 0.001)));
+        g.push(head(SKULL, 0, c(h(s * 6.0, -6.0, 72.5), h(s * 5.6, -15.4, 70.2), 0.0019, 0.0004, 0.001)));
+        g.push(head(MANDIBLE, 0, c(jaw(s * 4.7, -11.0, 70.0), jaw(s * 5.1, -2.6, 71.4), 0.0016, 0.0004, 0.001)));
         for (b, z) in [(LIMB0[k] + 4, [0.1165, 0.1232]), (LIMB0[k] + 8, [-0.1255, -0.119])] { for (dx, o) in [(-10.0, 0), (-3.7, 1), (3.7, 1), (10.0, 0)] {
             let v = |y: f32, dz: f32| vec3(s * (0.034 + dx / 1000.0), y, z[o] + dz);
             g.push(Group { bone: b, mat: 2, prims: vec![c(v(0.0098, 0.0), v(0.0088, 0.0035), 0.0011, 0.0009, 0.001), c(v(0.0088, 0.0035), v(0.005, 0.0062), 0.0009, 0.0002, 0.001)] });
         } }
     }
-    for i in -2..=2 { let i = i as f32; g.push(head(SKULL, 0, e(h(i * 1.5, -9.5, 78.0 - i.abs() * 0.5), vec3(0.0008, 0.0018, 0.0007), 0.001))); }
+    for i in -2..=2 { let i = i as f32; g.push(head(SKULL, 0, e(h(i * 1.5, -8.0, 78.0 - i.abs() * 0.5), vec3(0.0008, 0.0018, 0.0007), 0.001))); }
     g.push(head(MANDIBLE, 1, ed(jaw(0.0, -9.6, 52.0), vec3(0.0062, 0.0017, 0.0165), 0.002, vec3(0.0, -0.2, 1.0))));
     g
 }

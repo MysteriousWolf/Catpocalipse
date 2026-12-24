@@ -7,6 +7,18 @@ use std::sync::Arc;
 
 pub(super) fn one(n: &str) -> BoneFn { let i = vec![(bone(n), 1.0)]; Arc::new(move |_| i.clone()) }
 pub(super) fn mix(a: &str, b: &str, w: f32) -> BoneFn { let i = vec![(bone(a), w), (bone(b), 1.0 - w)]; Arc::new(move |_| i.clone()) }
+/// Skin of the nape, from between the shoulder blades (`from`) to the back of the skull (`to`). The neck bends
+/// mostly in its lowest joints. Skin that simply followed them would stretch in one short band and stand up
+/// as a jagged crest, so here the whole nape shares the bend evenly.
+pub(super) fn nape(w: &mut Influence, p: Vec3, from: Vec3, to: Vec3) {
+    // Share of the neck's bend that has happened after T3, T2, T1, C7 ... C1, skull; see `CatRig::head`.
+    const BENT: [f32; 11] = [-0.30, -0.16, -0.02, 0.24, 0.46, 0.63, 0.76, 0.86, 0.93, 0.98, 1.06];
+    let l = to - from; let q = p - from; let u = q.dot(l) / l.length_squared(); let up = vec3(0.0, l.z, -l.y).normalize();
+    let a = st((q.dot(up) + 0.036) / 0.030) * st((u + 0.42) / 0.36) * (1.0 - st((u - 1.0) / 0.25)); if a <= 0.0 { return; }
+    let f = BENT.map(|b| (-((u - b) / 0.13).powi(2) / 2.0).exp()); let s = f.iter().sum::<f32>().max(1e-9);
+    for x in w.iter_mut() { x.1 *= 1.0 - a; }
+    for (k, f) in f.into_iter().enumerate() { let b = 18 + k; match w.iter_mut().find(|x| x.0 == b) { Some(x) => x.1 += a * f / s, None => w.push((b, a * f / s)) } }
+}
 /// Trunk skin follows the vertebrae above it, blended across a few segments.
 fn vertebral() -> BoneFn {
     let mids: Vec<(usize, Vec3)> = (0..28).map(|i| (i, (BONES[i].head + BONES[i].tail) * 0.5)).collect();
@@ -23,7 +35,8 @@ fn vertebral() -> BoneFn {
             let f = at.map(|z| (-((p.z - z) / 0.022).powi(2) / 2.0).exp()); let s: f32 = f.iter().sum::<f32>().max(1e-9);
             for x in &mut w { x.1 *= (1.0 - a) / sum; }
             for k in 0..4 { w[far[k]].1 += a * f[k] / s; }
-        }
+        } else { for x in &mut w { x.1 /= sum; } }
+        nape(&mut w, p, vec3(0.0, 0.248, 0.068), vec3(0.0, 0.290, 0.152));
         w.sort_by(|a, b| b.1.total_cmp(&a.1)); w.truncate(4);
         let s: f32 = w.iter().map(|w| w.1).sum::<f32>().max(1e-9);
         for w in &mut w { w.1 /= s; }
@@ -123,6 +136,32 @@ pub fn skin() -> Vec<Prim> {
     p
 }
 
+/// Wall of the cat's ear as meshed, before `HEAD_SCALE`; `thin_ears` makes it 2 mm afterwards. How far its sides curl forward.
+const EAR_WALL: f32 = 0.0030;
+const EAR_RIM: f32 = 0.0030;
+/// Moves the inside of each ear back until its wall is 2 mm thick, which is thinner than the mesher can go.
+pub fn thin_ears(m: &mut Mesh) {
+    // Ears are measured, not assumed: how much skin lies behind each point of the hollow.
+    let near: Vec<[Vec3; 3]> = m.idx.chunks(3).map(|t| [0, 1, 2].map(|k| m.pos[t[k] as usize])).filter(|t| t.iter().any(|p| [1.0, -1.0].iter().any(|s| p.distance(head_mm(s * 27.0, 40.0, 14.5)) < 0.045))).collect();
+    let wall = |p: Vec3, n: Vec3| near.iter().filter_map(|t| {
+        let (a, b, d) = (t[1] - t[0], t[2] - t[0], -n); let q = d.cross(b); let det = a.dot(q); if det.abs() < 1e-14 { return None; }
+        let s = p - t[0]; let u = s.dot(q) / det; let r = s.cross(a); let v = d.dot(r) / det; let x = b.dot(r) / det;
+        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && x > 2e-4).then_some(x)
+    }).fold(0.02f32, f32::min);
+    for i in 0..m.pos.len() {
+        let (p, n) = (m.pos[i], m.nrm[i]); let s = if p.x < 0.0 { -1.0 } else { 1.0 };
+        let (base, tip) = (head_mm(s * 21.5, 21.0, 15.0), head_mm(s * 33.0, 59.0, 14.0)); let l = tip - base; let t = (p - base).dot(l) / l.length_squared();
+        if !(0.0..1.05).contains(&t) || p.distance(base + l * t) > 0.030 { continue; }
+        let d = l.normalize(); let facing = vec3(s * 0.42, 0.0, 0.9); let across = d.cross(facing); let q = (p - base) / HEAD_SCALE; let taper = (1.0 - t).max(0.0).powf(0.72);
+        let (f, u) = (q.dot(facing), q.dot(across)); let (rx, ry) = (0.0195 * taper + 0.0022 - EAR_WALL, 0.0118 * taper + 0.002 - EAR_WALL);
+        // On the wall of the hollow, not on its rim or on the back of the ear.
+        if rx < 0.001 || ry < 0.001 { continue; }
+        let off = ((u / rx).hypot(f / ry) - 1.0).abs() * ry; let inward = n.dot((-across * (u / rx) - facing * (f / ry)).normalize_or_zero());
+        let on = st(t / 0.22) * st((0.0022 - off) / 0.0010) * st(inward / 0.5) * st((EAR_RIM * (1.0 - t) - f) / 0.0025);
+        if on > 0.0 { m.pos[i] = p - n * (wall(p, n) - 0.002).clamp(0.0, 0.0035) * on; }
+    }
+}
+fn smax(a: f32, b: f32, k: f32) -> f32 { let h = (k - (a - b).abs()).max(0.0) / k; a.max(b) + h * h * k * 0.25 }
 fn head(p: &mut Vec<Prim>) {
     let (sk, jw) = (one("skull"), one("mandible"));
     p.push(ell(h(0.0, 12.0, 20.0), mm(30.0, 25.0, 31.0), 0.012, &sk)); // braincase
@@ -133,36 +172,39 @@ fn head(p: &mut Vec<Prim>) {
     for (s, _) in SIDES {
         p.push(ell(h(s * 22.5, 0.0, 32.0), mm(15.5, 16.0, 19.0), 0.012, &sk)); // cheekbone
         p.push(ell(h(s * 20.5, -9.0, 26.0), mm(13.0, 13.0, 17.0), 0.012, &mix("skull", "mandible", 0.72))); // masseter
-        p.push(ell(h(s * 8.0, -5.4, 74.0), mm(9.8, 7.7, 10.0), 0.0035, &sk)); // whisker pad
+        p.push(ell(h(s * 8.2, -4.6, 73.8), mm(10.0, 8.0, 10.2), 0.0035, &sk)); // whisker pad
+        p.push(ell(h(s * 13.0, -3.5, 57.0), mm(8.5, 8.0, 12.0), 0.010, &sk)); // cheek, from the pad to the jaw muscle
         p.push(ell(h(s * 17.0, 19.0, 48.0), mm(10.5, 4.6, 6.5), 0.008, &sk)); // brow
     }
-    p.push(cone(jaw(0.0, -13.0, 30.0), jaw(0.0, -14.8, 69.0), 0.0095, 0.0062, 0.006, &jw));
-    p.push(ell(jaw(0.0, -14.2, 71.5), mm(7.6, 5.4, 6.2), 0.004, &jw));
+    p.push(cone(jaw(0.0, -13.0, 30.0), jaw(0.0, -12.6, 66.0), 0.0100, 0.0070, 0.008, &jw));
+    p.push(ell(jaw(0.0, -11.9, 68.0), mm(8.8, 5.6, 6.6), 0.007, &jw)); // chin, tucked in behind the upper lip
     for (s, n) in SIDES {
         // Pinna: a cone with its hollow carved out.
         let (base, tip) = (h(s * 21.5, 21.0, 15.0), h(s * 33.0, 59.0, 14.0));
         let l = base.distance(tip); let d = (tip - base) / l;
         let facing = vec3(s * 0.42, 0.0, 0.9); let across = d.cross(facing);
-        let shape = move |p: Vec3, off: f32, shrink: f32| {
-            let q = p - base - facing * off;
-            let (t, u, f) = (q.dot(d) / l, q.dot(across), q.dot(facing));
-            let tc = t.clamp(-0.12, 1.0); let taper = (1.0 - tc.max(0.0)).max(0.0).powf(0.72);
+        let shape = move |p: Vec3, open: bool, shrink: f32| {
+            let q = p - base; let (t, u) = (q.dot(d) / l, q.dot(across));
+            // The hollow is the ear itself, a wall smaller, and open to the front.
+            let f = if open { q.dot(facing).min(EAR_RIM * (1.0 - t).clamp(0.0, 1.0)) } else { q.dot(facing) };
+            let tc = t.clamp(if open { -0.05 } else { -0.12 }, 1.0); let taper = (1.0 - tc.max(0.0)).max(0.0).powf(0.72);
             let (rx, ry) = (0.0195 * taper + 0.0022 - shrink, 0.0118 * taper + 0.002 - shrink);
             if rx < 0.0006 || ry < 0.0006 { return 0.01 + (t - tc).abs() * l; }
             let (k0, k1) = ((u / rx).hypot(f / ry), (u / (rx * rx)).hypot(f / (ry * ry)));
             let e = if k1 < 1e-9 { -ry } else { k0 * (k0 - 1.0) / k1 };
-            e.max((t - tc).abs() * l - 0.001 - if t == tc { 1.0 } else { 0.0 })
+            let e = e.max((t - tc).abs() * l - 0.001 - if t == tc { 1.0 } else { 0.0 });
+            if open { smax(smax(e, q.dot(facing) - 0.0118 * taper - 0.0035, 0.006), (0.05 - t) * l, 0.006) } else { e }
         };
         let ear = bone(&format!("ear{n}"));
         let bf: BoneFn = Arc::new(move |p| { let w = (((p - base).dot(d) / l * 28.0 - 1.0).round() / 10.0).clamp(0.0, 1.0); vec![(ear, w), (SKULL, 1.0 - w)] });
         let c = (base + tip) * 0.5;
-        p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.007, sub: false, bone: bf.clone(), d: Arc::new(move |p| shape(p, 0.0, 0.0)) });
-        p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.0018, sub: true, bone: bf, d: Arc::new(move |p| shape(p, 0.0092, 0.0018)) });
+        p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.007, sub: false, bone: bf.clone(), d: Arc::new(move |p| shape(p, false, 0.0)) });
+        p.push(Prim { c, r: l / 2.0 + 0.02, k: 0.0018, sub: true, bone: bf, d: Arc::new(move |p| shape(p, true, EAR_WALL)) });
         // Eye opening: an almond whose outer corner sits higher than the inner one.
-        let o = raw_eye(s) + eye_axis(s) * 0.0095; let (sn, cs) = (s * 0.3).sin_cos();
+        let o = raw_eye(s) + eye_axis(s) * 0.0095; let (sn, cs) = (s * 0.2).sin_cos();
         p.push(Prim { c: o, r: 0.013, k: 0.0014, sub: true, bone: sk.clone(), d: Arc::new(move |p| {
             let q = p - o; let (u, v) = (q.x * cs + q.y * sn, -q.x * sn + q.y * cs);
-            let a = u / 0.0099; let almond = (if v > 0.0 { 0.0052 } else { 0.0066 }) * (1.0 - 0.5 * a * a);
+            let a = u / 0.0091; let almond = (if v > 0.0 { 0.0053 } else { 0.0056 }) * (1.0 - 0.5 * a * a);
             (vec3(a, v / almond.max(0.002), q.z / 0.013).length() - 1.0) * 0.0068
         }) });
         p.push(ell_dir(h(s * 2.5, 0.8, 87.0), mm(1.25, 0.95, 2.4), 0.0008, &sk, vec3(s * 0.5, -0.1, 1.0)).carve()); // nostril

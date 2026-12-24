@@ -22,6 +22,8 @@ pub struct Face {
     pub eye_r: f32,
     /// The jaw is modelled open by this angle.
     pub jaw_open: f32,
+    /// Where the lips meet in front when the mouth is shut, from the skull's joint.
+    pub lip: Vec3,
     /// A paw that is licked is held here, relative to the skull joint.
     pub(crate) mouth: Vec3,
 }
@@ -46,7 +48,7 @@ pub(crate) struct Habits {
 
 pub static CAT: LazyLock<Plan> = LazyLock::new(|| Plan {
     kind: Kind::Cat, bones: anatomy::BONES.clone(), muscles: MUSCLES.clone(),
-    face: Face { eye: [1.0, -1.0].map(anatomy::eye_centre), eye_axis: [1.0, -1.0].map(anatomy::eye_axis), eye_r: anatomy::EYE_R, jaw_open: anatomy::JAW_REST_OPEN, mouth: Vec3::new(0.004, -0.030, 0.082) },
+    face: Face { eye: [1.0, -1.0].map(anatomy::eye_centre), eye_axis: [1.0, -1.0].map(anatomy::eye_axis), eye_r: anatomy::EYE_R, jaw_open: anatomy::JAW_REST_OPEN, lip: Vec3::new(0.0, -0.0115, 0.0780), mouth: Vec3::new(0.004, -0.030, 0.082) },
     habits: Habits { flex: 1.0, bend: 1.0, fore_z: -0.030, hind_z: -0.007, lie: [0.118, 0.118], sleep: [0.092, 0.088], sit: 0.080, stride: 1.0, neck: 0.0, sphinx: false, curl_up: 1.0 },
 });
 pub static DOG: LazyLock<Plan> = LazyLock::new(crate::dog::plan);

@@ -64,7 +64,7 @@ impl CatRig {
         to(&mut root, &mut curl, d.growl, mix(0.70, 1.05, c), mix(0.0, round * 0.8, c));
         to(&mut root, &mut curl, d.sniff * 0.6, mix(-0.10, 0.9, c), mix(0.03, round, c));
         to(&mut root, &mut curl, self.air, 0.3, 0.03);
-        let lying = sit.max(loaf); to(&mut root, &mut curl, lying, -0.70 * loaf * (1.0 - sleep), 0.0); to(&mut root, &mut curl, down, -0.1, 0.0);
+        let lying = sit.max(loaf); to(&mut root, &mut curl, lying, -0.10 * loaf * (1.0 - sleep), 0.0); to(&mut root, &mut curl, down, -0.1, 0.0);
         to(&mut root, &mut curl, (d.cower * 1.2).max(d.whine * 0.45), -1.45, -0.10);
         // A high stiff tail quivers; a relaxed one hardly moves of itself.
         let swing = if d.growl > 0.3 { (0.030 * d.growl, 4.2) } else { (0.012, 0.25) };

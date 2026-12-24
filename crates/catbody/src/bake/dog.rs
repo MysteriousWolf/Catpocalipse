@@ -1,6 +1,6 @@
 //! The dog's skin, coat, teeth and claws.
 use super::Recipe;
-use super::body::{Coat, Sections, belly, mix, mm, one, section, st, trunk};
+use super::body::{Coat, Sections, belly, mix, mm, nape, one, section, st, trunk};
 use super::sdf::*;
 use super::skeleton::Group;
 use crate::anatomy::*;
@@ -27,6 +27,7 @@ fn vertebral() -> BoneFn {
         let far = [15, 18, 21, 25]; let f = [0.075f32, 0.108, 0.138, 0.170].map(|z| (-((p.z - z) / 0.022).powi(2) / 2.0).exp()); let s: f32 = f.iter().sum::<f32>().max(1e-9);
         for x in &mut w { x.1 *= (1.0 - a) / sum; }
         for k in 0..4 { w[far[k]].1 += a * f[k] / s; }
+        nape(&mut w, p, vec3(0.0, 0.268, 0.070), h(0.0, 24.0, -10.0));
         w.sort_by(|a, b| b.1.total_cmp(&a.1)); w.truncate(4);
         let s: f32 = w.iter().map(|w| w.1).sum::<f32>().max(1e-9); for w in &mut w { w.1 /= s; }
         w
@@ -36,7 +37,7 @@ fn vertebral() -> BoneFn {
 fn jaw(x: f32, y: f32, z: f32) -> Vec3 { let o = h(0.0, -6.0, 22.0); let q = h(x, y, z) - o; let (s, c) = JAW_OPEN.sin_cos(); o + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c) }
 
 pub fn recipe() -> Recipe {
-    Recipe { prims: skin(), hard: hard_parts(), lo: vec3(-0.09, -0.006, -0.35), hi: vec3(0.09, 0.40, 0.31), muscles: &DOG.muscles, coat, loose, face: |p| p.z > 0.205 && p.y > 0.25, face_z: 0.205, face_at: vec3(0.0, 0.325, 0.205), tris: [11000, 4200, 1300, 460], hard_ratio: 0.035 }
+    Recipe { prims: skin(), hard: hard_parts(), lo: vec3(-0.09, -0.006, -0.35), hi: vec3(0.09, 0.40, 0.31), muscles: &DOG.muscles, coat, loose, face: |p| p.z > 0.205 && p.y > 0.25, face_z: 0.205, face_at: vec3(0.0, 0.325, 0.205), tris: [11000, 4200, 1300, 460], hard_ratio: 0.035, finish: |_| {} }
 }
 fn skin() -> Vec<Prim> {
     let vert = vertebral(); let bones = &DOG.bones;
@@ -109,8 +110,8 @@ fn head(p: &mut Vec<Prim>) {
         p.push(ell_dir(h(s * 7.4, -4.6, 73.0), mm(5.6, 9.2, 28.0), 0.0045, &lp, vec3(-s * 0.07, 0.06, 1.0))); // flews
         p.push(ell(h(s * 13.8, 26.0, 48.5), mm(8.0, 4.4, 6.5), 0.007, &sk)); // brow
     }
-    p.push(cone(jaw(0.0, -11.5, 32.0), jaw(0.0, -10.0, 84.0), 0.0086, 0.0054, 0.006, &jw));
-    p.push(ell(jaw(0.0, -9.6, 87.0), mm(5.8, 4.8, 5.8), 0.004, &jw));
+    p.push(cone(jaw(0.0, -11.5, 32.0), jaw(0.0, -10.0, 86.0), 0.0090, 0.0068, 0.006, &jw));
+    p.push(ell(jaw(0.0, -9.6, 89.0), mm(8.2, 5.0, 7.0), 0.005, &jw)); // broad enough to take in the upper canines
     for (k, (s, _)) in SIDES.iter().enumerate() {
         // Ear: a triangular leaf that stands out sideways, hollow side forward and down.
         let e = &DOG.bones[EARS[k]]; let (base, tip) = (e.head, e.tail); let l = base.distance(tip); let d = (tip - base) / l;
@@ -138,7 +139,7 @@ fn head(p: &mut Vec<Prim>) {
         p.push(ell_dir(h(s * 3.4, 8.2, 107.0), mm(1.5, 1.2, 3.0), 0.0008, &sk, vec3(s * 0.7, -0.1, 1.0)).carve()); // nostril
     }
     p.push(cone(h(0.0, 5.0, 108.5), h(0.0, -6.0, 102.0), 0.0009, 0.0011, 0.0012, &sk).carve()); // groove under the nose
-    p.push(ell_dir(h(0.0, -11.0, 73.0), mm(6.8, 3.6, 30.0), 0.003, &mix("skull", "mandible", 0.5), vec3(0.0, -0.10, 1.0)).carve()); // mouth
+    p.push(ell_dir(h(0.0, -11.0, 73.0), mm(6.8, 3.6, 25.0), 0.003, &mix("skull", "mandible", 0.5), vec3(0.0, -0.10, 1.0)).carve()); // mouth
 }
 
 /// Hair tracts are those of the cat; the coat is short and tight, with a ruff and a brush.
@@ -177,13 +178,13 @@ fn hard_parts() -> Vec<Group> {
     let none: BoneFn = Arc::new(|_| Vec::new()); let c = |a: Vec3, b: Vec3, ra: f32, rb: f32| cone(a, b, ra, rb, 0.001, &none);
     let mut g = Vec::new(); let mut put = |bone: usize, mat: u8, prims: Vec<Prim>| g.push(Group { bone, mat, prims });
     for (k, (s, _)) in SIDES.iter().enumerate() {
-        put(SKULL, 0, vec![c(h(s * 6.6, -2.0, 90.4), h(s * 7.0, -8.0, 91.0), 0.0024, 0.0018), c(h(s * 7.0, -8.0, 91.0), h(s * 6.8, -13.0, 89.4), 0.0018, 0.0005)]); // canines
+        put(SKULL, 0, vec![c(h(s * 5.9, -2.0, 89.6), h(s * 5.8, -7.0, 89.4), 0.0021, 0.0016), c(h(s * 5.8, -7.0, 89.4), h(s * 5.5, -11.6, 87.4), 0.0016, 0.0005)]); // canines
         put(MANDIBLE, 0, vec![c(jaw(s * 4.8, -9.0, 85.5), jaw(s * 5.4, -3.5, 86.6), 0.0022, 0.0017), c(jaw(s * 5.4, -3.5, 86.6), jaw(s * 5.5, 1.6, 85.4), 0.0017, 0.0005)]);
         // Cheek teeth: small triangles, then the big shearing pair.
-        for (i, big) in [(0, 0.8), (1, 0.9), (2, 1.5)] {
-            let z = 82.0 - i as f32 * 8.4; let x = s * (7.6 + i as f32 * 1.1);
-            put(SKULL, 0, vec![c(h(x, -4.0, z), h(x, -7.0 - 2.4 * big, z), 0.0016 * big, 0.0004), c(h(x, -5.0, z + 2.0 * big), h(x, -5.0, z - 2.0 * big), 0.0011, 0.0010)]);
-            put(MANDIBLE, 0, vec![c(jaw(x * 0.86, -9.0, z - 3.5), jaw(x * 0.86, -6.0 + 2.2 * big, z - 3.5), 0.0015 * big, 0.0004), c(jaw(x * 0.86, -8.0, z - 3.5 + 2.0 * big), jaw(x * 0.86, -8.0, z - 3.5 - 2.0 * big), 0.0011, 0.0010)]);
+        for (i, big) in [(0, 0.8), (1, 0.9), (2, 1.3)] {
+            let z = 82.0 - i as f32 * 8.4; let x = s * (6.2 + i as f32 * 0.35);
+            put(SKULL, 0, vec![c(h(x, -4.0, z), h(x, -6.6 - 2.2 * big, z), 0.0016 * big, 0.0004), c(h(x, -5.0, z + 2.0 * big), h(x, -5.0, z - 2.0 * big), 0.0011, 0.0010)]);
+            put(MANDIBLE, 0, vec![c(jaw(x * 0.86, -9.0, z - 3.5), jaw(x * 0.86, -7.4 + 2.2 * big, z - 3.5), 0.0015 * big, 0.0004), c(jaw(x * 0.86, -8.0, z - 3.5 + 2.0 * big), jaw(x * 0.86, -8.0, z - 3.5 - 2.0 * big), 0.0011, 0.0010)]);
         }
         // Blunt claws that never go in.
         for (b, f) in [(LIMB0[k] + 4, 1.0), (LIMB0[k] + 8, 0.93)] { let j = DOG.bones[b].head; for (dx, z) in [(-9.0, 0.0150), (-3.3, 0.0205), (3.3, 0.0205), (9.0, 0.0150)] {
