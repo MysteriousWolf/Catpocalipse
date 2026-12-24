@@ -100,8 +100,11 @@ pub struct Shot {
     walk: f32,
     /// Within this many metres of the line of sight, small things of the town are put away.
     clear: f32,
+    /// Hedges with the low sun right behind them burn out to white, so these shots do without.
+    hedges: bool,
     /// Stops of exposure, warmth, saturation, contrast.
     grade: [f32; 4],
+    /// Smaller blurs more; 0 keeps everything sharp.
     f_stop: f32,
     pub cards: &'static [(&'static str, &'static str)],
 }
@@ -115,45 +118,45 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 
 pub static SHOTS: [Shot; 6] = [
     Shot {
-        hour: 17.7, air: air(0.3, 0.05, 0.5, 0.75), wind: 0.6, seconds: 11.0,
+        hour: 17.7, air: air(0.3, 0.05, 0.5, 0.4), wind: 0.9, seconds: 11.0,
         place: |_| (Vec2::new(-16.0, -0.4), FRAC_PI_2),
-        build: bonnet, focus: v(0.12, 0.45, 0.0), size: Vec2::new(1.0, 0.86), from: v(-0.3, 0.42, 2.6), to: v(0.1, 0.46, 2.35), walk: 0.0, clear: 2.6,
+        build: bonnet, focus: v(0.12, 0.45, 0.0), size: Vec2::new(1.0, 0.86), from: v(-0.3, 0.42, 2.6), to: v(0.1, 0.46, 2.35), walk: 0.0, clear: 2.6, hedges: false,
         grade: [-1.25, 0.02, 1.1, 1.1], f_stop: 1.6,
         cards: &[("Jinx", "Bad luck. Mostly yours."), ("Thorn", "She is fine. Stop asking.")],
     },
     Shot {
-        hour: 18.35, air: air(0.62, 0.22, 0.5, 1.0), wind: 2.4, seconds: 10.0,
+        hour: 18.6, air: Weather { puddles: 0.42, ..air(0.62, 0.12, 0.4, 1.0) }, wind: 2.4, seconds: 10.0,
         place: |_| (Vec2::new(0.0, 26.0), 0.0),
-        build: gang, focus: v(0.0, 0.25, -1.0), size: Vec2::new(1.24, 0.46), from: v(-0.25, 0.15, 1.3), to: v(-0.1, 0.13, 3.9), walk: 0.26, clear: 2.6,
-        grade: [0.15, -0.012, 0.9, 1.12], f_stop: 1.4,
+        build: gang, focus: v(0.0, 0.25, -1.0), size: Vec2::new(1.24, 0.46), from: v(-0.25, 0.15, 1.3), to: v(-0.1, 0.13, 3.9), walk: 0.26, clear: 2.6, hedges: true,
+        grade: [-0.2, -0.012, 0.9, 1.12], f_stop: 1.4,
         cards: &[("Brick", "He is not shouting. That is his voice.")],
     },
     Shot {
         hour: 20.5, air: air(0.3, 0.16, 0.4, 0.5), wind: 1.2, seconds: 10.0,
         place: yard,
-        build: throne, focus: v(0.05, 0.72, 0.0), size: Vec2::new(1.12, 0.66), from: v(0.5, 0.62, 2.6), to: v(0.05, 0.68, 2.25), walk: 0.0, clear: 2.2,
+        build: throne, focus: v(0.05, 0.72, 0.0), size: Vec2::new(1.12, 0.66), from: v(0.5, 0.62, 2.6), to: v(0.05, 0.68, 2.25), walk: 0.0, clear: 2.2, hedges: true,
         grade: [-0.15, 0.0, 1.1, 1.05], f_stop: 1.3,
         cards: &[("The fox", "Works nights. Do not ask.")],
     },
     Shot {
-        hour: 6.7, air: air(0.45, 0.42, 0.6, 0.5), wind: 0.8, seconds: 9.0,
+        hour: 6.7, air: air(0.45, 0.42, 0.6, 0.0), wind: 0.8, seconds: 9.0,
         place: |_| (Vec2::new(18.0, 54.3), -FRAC_PI_2),
-        build: partners, focus: v(-0.07, 0.44, 0.0), size: Vec2::new(1.2, 0.98), from: v(-0.2, 0.34, 2.9), to: v(0.4, 0.3, 2.7), walk: 0.0, clear: 2.6,
+        build: partners, focus: v(-0.07, 0.44, 0.0), size: Vec2::new(1.2, 0.98), from: v(-0.2, 0.34, 2.9), to: v(0.4, 0.3, 2.7), walk: 0.0, clear: 2.6, hedges: false,
         grade: [-0.55, -0.005, 0.95, 1.1], f_stop: 1.4,
         cards: &[("Tiny and Pip", "One of them is dangerous.")],
     },
     Shot {
         hour: 22.0, air: air(0.3, 0.0, 0.3, 0.9), wind: 1.3, seconds: 11.0,
         place: shop_window,
-        build: advert, focus: v(0.0, 0.70, 0.0), size: Vec2::new(0.55, 0.48), from: v(-0.25, 0.62, 1.75), to: v(0.12, 0.66, 1.5), walk: 0.0, clear: 1.8,
+        build: advert, focus: v(0.0, 0.70, 0.0), size: Vec2::new(0.55, 0.48), from: v(-0.25, 0.62, 1.75), to: v(0.12, 0.66, 1.5), walk: 0.0, clear: 1.8, hedges: true,
         grade: [-1.2, 0.0, 1.1, 1.08], f_stop: 1.2,
         cards: &[("Duchess", "Owns the balconies. Look up.")],
     },
     Shot {
         hour: 12.6, air: air(0.12, 0.0, 0.45, 0.0), wind: 0.7, seconds: 10.0,
         place: allotment,
-        build: retired, focus: v(-0.02, 0.55, 0.0), size: Vec2::new(0.86, 0.5), from: v(0.35, 0.72, 2.3), to: v(0.05, 0.72, 2.0), walk: 0.0, clear: 1.9,
-        grade: [0.25, 0.012, 1.1, 1.04], f_stop: 1.6,
+        build: retired, focus: v(-0.02, 0.55, 0.0), size: Vec2::new(0.86, 0.5), from: v(0.35, 0.72, 2.3), to: v(0.05, 0.72, 2.0), walk: 0.0, clear: 1.9, hedges: true,
+        grade: [0.25, 0.012, 1.1, 1.04], f_stop: 0.0,
         cards: &[("Nan", "Retired. Do not ask from what.")],
     },
 ];
@@ -231,6 +234,8 @@ enum Look {
 enum Floor {
     Earth,
     Flat(f32),
+    /// Flat, with something under one paw.
+    Under(f32, Vec2, f32),
     /// Of a car standing at this place: the inverse of its transform, and its height.
     Bonnet(Transform),
 }
@@ -239,6 +244,7 @@ impl Floor {
         match self {
             Floor::Earth => town.collision.terrain.height(f64::from(x), f64::from(z)) as f32,
             Floor::Flat(y) => *y,
+            Floor::Under(y, at, h) => y + h * (1.0 - (at.distance(Vec2::new(x, z)) - 0.03).max(0.0) / 0.05).clamp(0.0, 1.0),
             Floor::Bonnet(car) => {
                 let q = car.to_matrix().inverse().transform_point3(v(x, car.translation.y, z));
                 car.translation.y + bonnet_height(q.x, q.z) * car.scale.y
@@ -454,17 +460,33 @@ fn bonnet(s: &mut Set) {
     let size = s.plan.0.items.iter().find(|i| i.kind == ItemType::Car).map_or(v(1.8, 1.4, 4.2), |i| v(i.w, i.h, i.d));
     let car = s.item(ItemType::Car, size, 0.06);
     // A small car: next to a big one cats look like toys.
-    let place = s.stand(v(0.52, 0.0, -0.86), turn).with_scale(Vec3::splat(SMALL));
+    let place = s.stand(v(0.52, -0.018, -0.86), turn).with_scale(Vec3::splat(SMALL));
     let mut mesh = town_props::car(&car, &s.regions.at(place.translation.xz()), true);
-    // From this close the dark block under the bonnet would show above it.
+    // From this close the dark block inside it would show above the bonnet and below the bumper.
     if let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
-        points.iter_mut().filter(|p| (p[1] - 0.80).abs() < 1e-3 && p[0].abs() < 0.73 && p[2] > 1.9 && p[2] < 1.96).for_each(|p| p[1] = 0.6);
+        for p in points.iter_mut().filter(|p| (p[0].abs() - 0.72).abs() < 1e-3 && (p[2].abs() - 1.95).abs() < 1e-3) {
+            p[1] = if p[1] < 0.5 { 0.31 } else if p[2] > 0.0 { 0.6 } else { p[1] };
+            p[2] *= if p[1] < 0.5 { 0.92 } else { 1.0 };
+        }
     }
     s.solid(mesh, place);
+    // The deep shade under it, which holds it to the road.
+    let shade = StandardMaterial { base_color_texture: Some(s.stock.soft.clone()), base_color: Color::srgba(0.0, 0.0, 0.0, 0.95), unlit: true, alpha_mode: AlphaMode::Blend, ..default() };
+    for (z, long) in [(0.0, 5.2), (1.3, 1.3)] {
+        let flat = Transform::from_translation(place.transform_point(v(0.0, 0.05 + z * 0.004, z))).with_rotation(place.rotation * Quat::from_rotation_x(-FRAC_PI_2)).with_scale(v(2.9, long, 1.0) * SMALL);
+        let e = s.painted(Rectangle::new(1.0, 1.0).into(), shade.clone(), flat);
+        s.c.entity(e).insert((bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver));
+    }
     let on = |x: f32, z: f32| place.transform_point(v(x, 0.0, z));
     let yaw = s.turned(turn);
-    s.cast(Who::cat(29, 1.0, 0.0), glam(on(0.30, 1.42), yaw - FRAC_PI_2, GlamPose::Lounge, Mood::SMOULDER, false), Look::Camera, Floor::Bonnet(place));
-    let wheel = on(0.90, 1.42);
+    // Brakes, seen from behind through the far wheel.
+    let iron = StandardMaterial { base_color: Color::srgb(0.03, 0.03, 0.03), perceptual_roughness: 0.8, ..default() };
+    s.painted(Cylinder::new(0.22, 1.30).into(), iron, place * Transform::from_xyz(0.0, 0.31, 1.3).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
+    let mut jinx = Who::cat(29, 1.0, 0.0);
+    jinx.coat.length = 1.45;
+    s.cast(jinx, glam(on(0.30, 1.42), yaw - FRAC_PI_2, GlamPose::Lounge, Mood::SMOULDER, false), Look::Camera, Floor::Bonnet(place));
+    // A little inside the tyre, so that it takes her weight.
+    let wheel = on(0.80, 1.45);
     let past = s.at(v(3.0, 0.5, 4.0));
     s.cast(Who { against: Some(wheel), ..Who::cat(125, 1.02, 0.0) }, glam(on(1.1, 1.42), yaw, GlamPose::LeanWall, Mood::DEADPAN, true), Look::At(past), Floor::Earth);
     let star = v(0.1, 0.7, 0.0);
@@ -484,23 +506,23 @@ fn gang(s: &mut Set) {
     for (k, (seed, scale, girth, x, z)) in wedge.into_iter().take(few).enumerate() {
         let pose = CatPose { pos: s.at(v(x, 0.0, z - 1.0)), yaw, vel: way, anger: 0.55, ..default() };
         let mut who = Who { pace, star: k == 0, ..Who::cat(seed, scale, girth) };
-        if seed == 759 { who.coat = Coat::from_seed(758); }
+        if seed == 759 { who.coat = Coat::named("grey").expect("a known coat"); }
         s.cast(who, pose, Look::Camera, Floor::Earth);
     }
     let pose = CatPose { pos: s.at(v(-0.66, 0.0, -1.85)), yaw, vel: way, anger: 0.4, ..default() };
     s.cast(Who { pace, ..Who::dog("terrier", DogShape::terrier()) }, pose, Look::Camera, Floor::Earth);
-    // Somebody, next to the lamp.
-    let lamp = s.plan.0.items.iter().filter(|i| i.kind == ItemType::Lamp).map(|i| i.xz()).filter(|p| s.root.translation.z - p.y > 30.0)
-        .min_by(|a, b| a.distance(s.root.translation.xz()).total_cmp(&b.distance(s.root.translation.xz())));
-    if let Some(l) = lamp {
-        let at = v(l.x + 0.5, 0.0, l.y + 0.3);
-        let pose = CatPose { pos: at.with_y(s.earth(at.x, at.z)), yaw: yaw - 0.35, posture: Posture::Sit, ..default() };
-        s.cast(Who { star: false, ..Who::cat(13, 0.88, 0.0) }, pose, Look::Ahead, Floor::Earth);
-    }
+    // Somebody, next to a lamp.
+    let lamp = s.item(ItemType::Lamp, v(0.3, 3.4, 0.3), 0.5);
+    let look = s.regions.at(s.root.translation.xz());
+    let post = v(-3.7, 0.0, -13.7);
+    s.solid(props::lamp(&lamp, &look), s.stand(post, 0.0));
+    s.lamp(post + v(0.2, 3.0, 0.9), post + v(0.45, 0.15, 0.2), SODIUM, 1.2, false);
+    let pose = CatPose { pos: s.at(post + v(0.45, 0.0, 0.2)), yaw: yaw + 0.3, posture: Posture::Sit, ..default() };
+    s.cast(Who { star: false, ..Who::cat(13, 0.88, 0.0) }, pose, Look::Ahead, Floor::Earth);
     let star = v(0.0, 0.25, 0.0);
-    s.lamp(v(-1.9, 1.7, 3.4), star, WHITE, 1.1, true);
-    s.lamp(v(-1.8, 1.4, -3.4), v(0.0, 0.2, -0.6), SODIUM, 2.6, false);
-    s.lamp(v(2.0, 1.4, -3.2), v(0.0, 0.2, -0.6), TEAL, 2.6, false);
+    s.lamp(v(-1.9, 1.7, 3.4), star, WHITE, 0.7, true);
+    s.lamp(v(-1.8, 0.42, -3.4), v(0.0, 0.3, -0.6), SODIUM, 2.0, false);
+    s.lamp(v(2.0, 0.42, -3.2), v(0.0, 0.3, -0.6), TEAL, 2.0, false);
     s.air(12, |r| Puff { from: v(1.5 - r * 0.5, 0.05, -3.2 - r * 1.6), drift: v(1.0 + r, 1.7, 0.4), size: (0.4, 2.6), life: 6.0, phase: 0.0, strength: 0.17, color: LinearRgba::rgb(0.75, 0.62, 0.5) });
     s.air(8, |r| Puff { from: v(-1.9 - r * 0.4, 0.02, -4.5 - r * 2.0), drift: v(1.5 + r, 1.2, 0.3), size: (0.5, 2.2), life: 7.0, phase: 0.0, strength: 0.13, color: LinearRgba::rgb(0.45, 0.6, 0.66) });
     let paper = s.paints.add(StandardMaterial { base_color: Color::srgb(0.7, 0.67, 0.6), emissive: LinearRgba::rgb(0.5, 0.46, 0.4), perceptual_roughness: 0.95, double_sided: true, cull_mode: None, ..default() });
@@ -525,10 +547,15 @@ fn throne(s: &mut Set) {
     fox.pos.y = seat;
     // Three quarters: head on, a fox has no nose to be proud of.
     let past = s.at(v(-2.3, 1.15, 2.0));
-    let (paw, way) = s.cast(Who::dog("fox", DogShape::fox()), fox, Look::At(past), Floor::Flat(seat));
-    // The fish lies under the paw nearer to the camera, tail first.
-    let silver = StandardMaterial { base_color: Color::srgb(0.62, 0.66, 0.68), metallic: 0.55, perceptual_roughness: 0.28, double_sided: true, cull_mode: None, ..default() };
-    s.painted(fish_mesh(), silver, Transform::from_translation((paw + way * 0.10 + s.root.rotation * v(0.0, 0.0, 0.055)).with_y(seat + 0.034)).with_rotation(Quat::from_rotation_y(way.x.atan2(way.z) + PI - 0.3) * Quat::from_rotation_z(1.15)));
+    // Try the pose on bare tin to see where the paw comes down; that is where the fish goes.
+    let mut trial = CatRig::new_dog(DogShape::fox(), 5);
+    trial.scale = DogShape::fox().size();
+    for _ in 0..30 { trial.update(&fox, 1.0 / 30.0, &|_, _, _| seat); }
+    let paw = trial.toe_tip(0);
+    s.cast(Who::dog("fox", DogShape::fox()), fox, Look::At(past), Floor::Under(seat, paw.xz(), 0.046));
+    let scales = StandardMaterial { metallic: 0.5, perceptual_roughness: 0.32, double_sided: true, cull_mode: None, ..default() };
+    let lies = Transform::from_translation((paw + s.root.rotation * v(-0.075, 0.0, 0.0)).with_y(seat + 0.043)).with_rotation(s.root.rotation * Quat::from_rotation_y(0.12) * Quat::from_rotation_x(-0.45));
+    s.painted(fish_mesh(), scales, lies);
     // What the bin had to say.
     for (k, (x, z)) in [(0.62, 0.3), (0.85, -0.1), (0.72, 0.62), (-0.75, 0.55)].into_iter().enumerate() {
         let kind = [ItemType::Bottle, ItemType::Box, ItemType::Bottle, ItemType::Box][k];
@@ -568,26 +595,72 @@ fn harbour(s: &mut Set) {
         s.glowing(Sphere::new(0.11).into(), color, at);
     }
 }
+/// A bream: its nose at -x, its back up, its side towards +z. The colours are in the vertices.
 fn fish_mesh() -> Mesh {
-    let mut b = Builder::new();
-    let m = Mat::new(textures::PAINT, Vec3::ONE, 0.0);
-    let flat = |b: &mut Builder, f: &mut dyn FnMut(&mut Builder)| b.with(bevy::math::Affine3A::from_scale_rotation_translation(v(1.0, 1.0, 0.55), Quat::from_rotation_x(FRAC_PI_2), Vec3::ZERO), |b| f(b));
-    flat(&mut b, &mut |b| {
-        let prof: Vec<Vec2> = (0..=14).map(|k| { let t = k as f32 / 14.0; Vec2::new(0.042 * (t * PI * 0.94 + 0.02).sin().max(0.0).powf(0.75) * (1.0 - 0.35 * t) + 0.004 * t, t * 0.3 - 0.15) }).collect();
-        b.lathe(&prof[3..], 18, m);
-        b.lathe(&prof[..4], 18, Mat::new(textures::PAINT, v(0.32, 0.38, 0.42), 0.0));
-    });
-    for side in [-1.0f32, 1.0] {
-        for (at, r, white) in [(v(0.005, side * 0.0085, -0.112), 0.0065, 1.0), (v(0.005, side * 0.0115, -0.1125), 0.0045, 0.01)] {
-            let ball: Vec<Vec2> = (0..=6).map(|k| { let a = k as f32 / 6.0 * PI; Vec2::new(r * a.sin(), -r * a.cos()) }).collect();
-            b.moved(at, 0.0, |b| b.lathe(&ball, 8, Mat::new(0, Vec3::splat(white), 0.0)));
+    const N: usize = 72;
+    const M: usize = 40;
+    let (mut at, mut color, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    let ease = |a: f32, b: f32, x: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    for i in 0..=N {
+        let t = i as f32 / N as f32;
+        // Deep behind the head, slim before the tail.
+        let deep = (0.055 * (t.powf(0.62) * PI).sin().max(0.0).powf(0.8)).max(0.0105 * ease(0.0, 0.08, t));
+        let wide = 0.36 * deep + 0.002;
+        for j in 0..=M {
+            let a = j as f32 / M as f32 * TAU;
+            let (up, out) = (a.sin(), a.cos());
+            at.push([t * 0.27 - 0.135, up * deep * if up > 0.0 { 1.0 } else { 0.86 }, out.signum() * out.abs().powf(0.8) * wide]);
+            let back = ease(0.15, 0.75, up);
+            let mut c = v(0.72, 0.74, 0.74).lerp(v(0.10, 0.17, 0.21), back).lerp(v(0.85, 0.62, 0.50), 0.35 * ease(-0.3, -0.9, up));
+            let head = t < 0.25 - 0.035 * (1.0 - up * up);
+            // Rows of scales, each row set off by half a scale; a smooth head with a dark edge at the gill.
+            let (row, along) = ((j / 2) % 2, (i + (j / 2) % 2) % 2);
+            if head { c *= v(0.80, 0.82, 0.86) } else if t < 0.93 { c *= if along == 0 { 1.12 } else { 0.70 } * if row == 0 { 1.0 } else { 0.92 } }
+            if (t - 0.25 + 0.035 * (1.0 - up * up)).abs() < 0.009 && up.abs() < 0.86 { c *= 0.16 }
+            // The mouth, with an opinion.
+            if t < 0.055 && (up + 0.25).abs() < 0.12 { c *= 0.2 }
+            color.push(c.extend(1.0).to_array());
+            if i < N && j < M {
+                let (p, q) = ((i * (M + 1) + j) as u32, ((i + 1) * (M + 1) + j) as u32);
+                idx.extend([p, q, p + 1, p + 1, q, q + 1]);
+            }
         }
     }
-    for up in [-1.0f32, 1.0] {
-        let (a, c, d) = (v(0.0, 0.002, 0.10), v(up * 0.055, 0.004, 0.20), v(up * 0.004, 0.003, 0.17));
-        for f in [1.0f32, -1.0] { let y = v(0.0, 0.002 * f, 0.0); let q = if up * f > 0.0 { [a + y, d + y, c + y, a + y] } else { [a + y, c + y, d + y, a + y] }; b.quad(q, [Vec2::ZERO; 4], m); }
+    // Fins are fans of rays: tail, back, belly, and one on the side.
+    let mut fan = |root: [Vec3; 2], rim: &[Vec3]| {
+        for (k, p) in rim.iter().enumerate() {
+            let u = k as f32 / (rim.len() - 1) as f32;
+            at.extend([root[0].lerp(root[1], u).to_array(), p.to_array()]);
+            let ray = if k % 2 == 0 { 0.34 } else { 0.17 };
+            color.extend([v(ray, ray * 1.05, ray * 1.1).extend(1.0).to_array(), v(ray * 0.7, ray * 0.6, ray * 0.6).extend(1.0).to_array()]);
+            if k > 0 { let n = at.len() as u32 - 4; idx.extend([n, n + 1, n + 2, n + 2, n + 1, n + 3]); }
+        }
+    };
+    let tail: Vec<Vec3> = (0..=16).map(|k| { let u = k as f32 / 8.0 - 1.0; v(0.165 + 0.045 * u.abs().powf(1.4), 0.062 * u, 0.0) }).collect();
+    fan([v(0.128, -0.009, 0.0), v(0.128, 0.009, 0.0)], &tail);
+    let back: Vec<Vec3> = (0..=18).map(|k| { let u = k as f32 / 18.0; v(-0.045 + 0.13 * u, 0.074 - 0.045 * u * u - 0.02 * (1.0 - u).powi(6), 0.0) }).collect();
+    fan([v(-0.055, 0.046, 0.0), v(0.075, 0.020, 0.0)], &back);
+    let belly: Vec<Vec3> = (0..=10).map(|k| { let u = k as f32 / 10.0; v(0.045 + 0.05 * u, -0.052 + 0.026 * u, 0.0) }).collect();
+    fan([v(0.03, -0.035, 0.0), v(0.08, -0.013, 0.0)], &belly);
+    let side: Vec<Vec3> = (0..=8).map(|k| { let u = k as f32 / 8.0; v(-0.022 + 0.012 * (u * PI).sin(), 0.006 - 0.034 * u, 0.028) }).collect();
+    fan([v(-0.058, -0.004, 0.0205), v(-0.056, -0.014, 0.0205)], &side);
+    // Eyes: gold, and black.
+    for (r, bulge, c) in [(0.0085, 0.0, v(0.75, 0.62, 0.25)), (0.005, 0.0016, Vec3::splat(0.008))] {
+        for side in [-1.0f32, 1.0] {
+            let (mid, n) = (v(-0.106, 0.010, side * (0.0128 + bulge)), at.len() as u32);
+            for a in 0..=6 { for b in 0..=12 {
+                let (a, b) = (a as f32 / 6.0 * PI, b as f32 / 12.0 * TAU);
+                at.push((mid + v(a.sin() * b.cos(), a.sin() * b.sin(), a.cos() * 0.4) * r).to_array());
+                color.push(c.extend(1.0).to_array());
+            } }
+            for a in 0..6 { for b in 0..12 { let p = n + a * 13 + b; idx.extend([p, p + 13, p + 1, p + 1, p + 13, p + 14]); } }
+        }
     }
-    b.build()
+    Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, color)
+        .with_inserted_indices(bevy::mesh::Indices::U32(idx))
+        .with_computed_smooth_normals()
 }
 
 /// The law and its enforcer.
@@ -638,9 +711,9 @@ fn advert(s: &mut Set) {
     let eye: Vec<Vec3> = (0..=14).map(|k| { let a = k as f32 / 14.0 * TAU; v(0.58 + 0.012 * a.cos(), 1.53 + 0.015 * a.sin(), 0.0) }).collect();
     tube(s, &eye, teal);
     let star = v(0.0, 0.72, 0.0);
-    s.lamp(v(-1.2, 1.55, 1.7), star, WHITE, 1.5, true);
-    s.lamp(v(1.3, 1.5, -0.62), star, PINK, 3.6, false);
-    s.lamp(v(-1.3, 1.3, -0.62), star, TEAL, 3.4, false);
+    s.lamp(v(-1.2, 1.0, 1.8), star, WHITE, 1.3, true);
+    s.lamp(v(1.3, 0.72, -0.62), star, PINK, 3.2, false);
+    s.lamp(v(-1.3, 0.72, -0.62), star, TEAL, 3.2, false);
 }
 
 /// Old, warm, and finished with all of it.
@@ -830,7 +903,8 @@ fn direct(
             let i = &plan.0.items[item.0];
             let line = |p: Vec2| { let d = b - a; a + d * ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0) };
             let stays = matches!(i.kind, House | Extension | Shop | Flats | Container | Awning | Balcony | Lamp);
-            if !stays && *seen != Visibility::Hidden && i.distance(line(i.xz())) < shot.clear {
+            let burns = i.kind == Hedge && !shot.hedges;
+            if !stays && *seen != Visibility::Hidden && (burns || i.distance(line(i.xz())) < shot.clear) {
                 *seen = Visibility::Hidden;
                 run.hidden.push(e);
             }
@@ -984,7 +1058,7 @@ fn film(
                 s.contrast = shot.grade[3];
             }
         }
-        if quality.0 > 0 {
+        if quality.0 > 0 && shot.f_stop > 0.0 {
             let want = DepthOfField { mode: DepthOfFieldMode::Gaussian, focal_distance: far, aperture_f_stops: shot.f_stop * 2.2, max_depth: 60.0, ..default() };
             if let Some(mut b) = blur { *b = want } else { c.entity(e).insert(want); }
         } else if blur.is_some() {

@@ -328,5 +328,8 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
     @if(STANDARD_MATERIAL_CLEARCOAT) { q.material.clearcoat = coat; q.material.clearcoat_perceptual_roughness = .06; q.clearcoat_N = select(-g, g, dot(g, v) >= 0.); }
     q.frag_coord = i.clip; q.world_position = i.world_position; q.world_normal = select(-g, g, dot(g, v) >= 0.); q.N = s.n; q.V = v; q.diffuse_occlusion = vec3(s.ao); q.specular_occlusion = saturate(pow(max(dot(s.n, v), 0.) + s.ao, 2.) - 1. + s.ao);
     q.flags = mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT | mesh_types::MESH_FLAGS_TRANSMITTED_SHADOW_RECEIVER_BIT;
-    var o: FragmentOutput; o.color = pbr_functions::apply_pbr_lighting(q); o.color = pbr_functions::main_pass_post_lighting_processing(q, o.color); return o;
+    var o: FragmentOutput; o.color = pbr_functions::apply_pbr_lighting(q); o.color = pbr_functions::main_pass_post_lighting_processing(q, o.color);
+    // A pixel that is not a number would grow into a black square in the blur.
+    o.color = select(vec4(0., 0., 0., 1.), o.color, o.color.r + o.color.g + o.color.b >= 0.);
+    return o;
 }

@@ -164,6 +164,8 @@ fn raise_curtain(mut commands: Commands, client: Res<Client>, mut film: ResMut<s
         // The animals of the last game have gone home.
         cast.0.drain().filter(|_| on).for_each(|(_, e)| commands.entity(e).despawn());
     }
+    // Names only on the title page itself, never behind another page.
+    film.cards = client.stage == Stage::Title;
     film.dim = if client.stage == Stage::Title { 0.0 } else { 0.5 };
 }
 
