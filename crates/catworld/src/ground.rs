@@ -47,16 +47,16 @@ pub fn map(l: &Layout, regions: &Regions, res: usize) -> Image {
             }
         }
         let n = noise(p.x * 0.8, p.y * 0.8); let n2 = noise(p.x * 3.1 + 9.0, p.y * 3.1); let mut asphalt = smooth(3.22 + step * 0.5, 3.22 - step * 0.5, road); let (mut slabs, mut setts) = (if in_town { smooth(5.05, 4.98, road) * (1.0 - asphalt) } else { 0.0 }, 0.0f32); let (mut tall, mut dirt, mut gravel) = (0.0f32, 0.0f32, 0.0f32);
-        if road > 4.9 { let q = p + (Vec2::new(n, noise(p.x * 0.9 + 31.0, p.y * 0.9)) - 0.5) * 0.7; for o in [Vec2::new(-0.22, -0.22), Vec2::new(0.22, -0.22), Vec2::new(-0.22, 0.22), Vec2::new(0.22, 0.22)] { let k = kinds(q + o); tall += k[0] * 0.25; dirt += k[3] * 0.25; gravel += k[4] * 0.25; } let k = kinds(p); setts = k[1]; asphalt = asphalt.max(k[2]); }
+        if road > 4.9 { let q = p + (Vec2::new(n, noise(p.x * 0.9 + 31.0, p.y * 0.9)) - 0.5) * 0.7; for o in [Vec2::new(-0.22, -0.22), Vec2::new(0.22, -0.22), Vec2::new(-0.22, 0.22), Vec2::new(0.22, 0.22)] { let k = kinds(q + o); dirt += k[3] * 0.25; gravel += k[4] * 0.25; } for i in 0..12 { let a = i as f32 * 2.4; tall += kinds(q + Vec2::from_angle(a) * 0.85 * ((i as f32 + 0.5) / 12.0).sqrt())[0] / 12.0; } tall = smooth(0.05, 0.95, tall); let k = kinds(p); setts = k[1]; asphalt = asphalt.max(k[2]); }
         for &i in rects.at(p) { let (a, b, k) = &l.paving[i as usize]; let e = (*a - p).max(p - *b); let s = e.max(Vec2::ZERO).length() + e.max_element().min(0.0); let v = smooth(step * 0.6, -step * 0.6, s); match k { Paving::Slabs => slabs = slabs.max(v), Paving::Setts => setts = setts.max(v) } edge = edge.min(s.abs() * 1.3 + 0.03); }
         setts *= 1.0 - slabs; asphalt *= 1.0 - slabs; let hard = asphalt.max(slabs).max(setts); let mut trail = 9.0f32; for &i in worn.at(p) { let (a, b) = legs[i as usize]; trail = trail.min(seg(p, a, b)); }
         // Bare in the middle where paws land, thin at the sides, and tall grass leaning over the edge.
-        wear = wear.max(smooth(0.30, 0.10, trail + (n2 - 0.5) * 0.10)); wear = wear.max(smooth(0.80, 0.95, n * 0.7 + n2 * 0.35) * 0.45).max(dirt).max(gravel * 0.9);
+        wear = wear.max(smooth(0.48, 0.06, trail + (n2 - 0.5) * 0.14)); wear = wear.max(smooth(0.80, 0.95, n * 0.7 + n2 * 0.35) * 0.45).max(dirt).max(gravel * 0.9);
         let pond = l.pond_depth(p); let shore = ponds.iter().map(|i| { let q = i.local(p) / Vec2::new(i.w, i.d) * 2.0; (q.length() - 0.9) * 3.6 }).fold(9.0, f32::min);
-        let mut gh = lawn * (0.75 + 0.6 * n) + (rough - lawn) * (smooth(0.34, 0.02, edge) * (0.45 + 0.75 * n2) + tall * (0.65 + 0.5 * n2)).min(1.15); gh += 0.24 * smooth(0.9, 0.1, shore) * (0.4 + n2); gh = gh * (0.35 + 0.65 * smooth(0.18, 0.42, trail)) + 0.10 * tall * smooth(0.5, 0.35, trail) * smooth(0.2, 0.3, trail);
-        let mut cov = (1.0 - hard) * (1.0 - 0.95 * smooth(0.25, 0.75, wear)) * (0.80 + 0.35 * n2) * (0.55 + 0.45 * shade) * (1.0 - 0.8 * gravel); if pond > 0.05 || inside || hard > 0.5 { cov = 0.0; }
+        let mut gh = lawn * (0.75 + 0.6 * n) + (rough - lawn) * (smooth(0.34, 0.02, edge) * (0.45 + 0.75 * n2) + tall * (0.26 + 0.30 * n2)).min(1.0); gh += 0.24 * smooth(0.9, 0.1, shore) * (0.4 + n2); let near_path = trail + (n2 - 0.5) * 0.16; gh = gh.min(0.045 + lawn * 0.4 + 0.75 * (near_path - 0.10).max(0.0).powf(1.25)); gh = gh.max(0.012);
+        let mut cov = (1.0 - hard) * (1.0 - 0.97 * smooth(0.18, 0.88, wear)) * (0.80 + 0.35 * n2) * (0.55 + 0.45 * shade) * (1.0 - 0.8 * gravel); if pond > 0.05 || inside || hard > 0.5 { cov = 0.0; }
         let hollow = (0.30 + 0.55 * noise(p.x * 0.55 + 40.0, p.y * 0.55) + 0.25 * noise(p.x * 1.9, p.y * 1.9 + 7.0) + 0.25 * smooth(0.3, 0.1, trail) + asphalt * 0.22 * smooth(0.7, 0.05, (road - 3.2).abs())).min(1.0);
-        let t = (tint * (0.86 + 0.3 * n) * Vec3::new(1.0 + 0.25 * (n2 - 0.4) + 0.25 * tall, 1.0, 1.0)).map(|v| v.max(0.0).sqrt()); 
+        let t = (tint * (0.86 + 0.3 * n) * Vec3::new(1.0 + 0.18 * (n2 - 0.4) + 0.20 * tall, 1.0 + 0.05 * tall, 1.0)).map(|v| v.max(0.0).sqrt()); 
         [[u(cov), u(gh / 0.64), u(wear), 255], [u(asphalt), u((ao * shade).max(0.32)), u(hollow), ((l.height(p) + 1.0) / 0.02).round().clamp(0.0, 255.0) as u8], [u(t.x), u(t.y), u(t.z), 255], [u(cover), 0, u(setts), u(slabs)]]
     };
     let rows = |y0: usize, y1: usize| -> Vec<[[u8; 4]; 4]> { (y0..y1).flat_map(|y| (0..res).map(move |x| (x, y))).map(|(x, y)| texel(x, y)).collect() };
@@ -88,21 +88,26 @@ pub fn kerbs(l: &Layout) -> Vec<Mesh> {
     for row in 0..g.rows { for col in 0..g.columns { let (cx, cz) = g.centre(col, row); let mut b = Builder::new(); for side in 0..4 { b.moved(Vec3::new(cx as f32, 0.0, cz as f32), side as f32 * std::f32::consts::FRAC_PI_2, |b| { let n = (len / 0.915) as i32; let s = len / n as f32; for i in 0..n { let m = Mat::new(PLASTER, rgb(0xb4ada0) * r.range(0.72, 1.0), r.range(0.05, 0.35)); let p = Vec3::new(-len * 0.5 + (i as f32 + 0.5) * s, r.range(-0.004, 0.004), len * 0.5 - 0.02); b.moved(p, r.range(-0.006, 0.006), |b| b.cuboid_uv(Vec3::new(-s * 0.5 + 0.003, -0.2, -0.065), Vec3::new(s * 0.5 - 0.003, 0.008, 0.065), 0.014, m, Vec2::new(i as f32 * 1.7, r.range(0.0, 9.0)))); if r.chance(0.55) { let y = r.range(-0.1, -0.02); b.moved(p + Vec3::X * s * 0.5, 0.0, |b| b.cuboid(Vec3::new(-0.007, -0.2, -0.05), Vec3::new(0.007, y, 0.063), 0.004, Mat::new(MOSS, Vec3::new(0.40, 0.46, 0.30), 0.0))); } } }); } out.push(b.build()); } } out
 }
 
-/// One square of grass. The vertex shader places, bends and fades the blades.
+/// One square of grass, blade by blade in tufts. The vertex shader places, bends and fades the blades.
 fn patch(size: f32, density: f32, rows: usize, fade: Vec2, wide: f32, seed: u32) -> Mesh {
-    let mut r = Rng::new(seed); let mut b = Builder::new(); let n = (size * size * density) as usize; let ts: &[f32] = [&[0.0, 1.0][..], &[0.0, 0.5, 1.0], &[0.0, 0.35, 0.7, 1.0]][rows.min(3) - 1];
+    let mut r = Rng::new(seed); let mut b = Builder::new(); let ts: &[f32] = [&[0.0, 1.0][..], &[0.0, 0.55, 1.0], &[0.0, 0.32, 0.6, 0.83, 1.0]][rows.min(3) - 1]; let k = ts.len(); let per = [3, 5, 8][rows.min(3) - 1]; let n = (size * size * density) as usize / per;
     for _ in 0..n {
-        let (x, z) = (r.range(-0.5, 0.5) * size, r.range(-0.5, 0.5) * size); let a = r.range(0.0, std::f32::consts::TAU); let (s, c) = a.sin_cos(); let hh = 0.30 + 0.80 * r.next().powf(0.8); let wide = wide * (0.45 + 1.0 * r.next().powi(2)); let lean = r.range(0.15, 1.15) * if r.chance(0.5) { 1.0 } else { -1.0 }; let rnd = r.next(); let col = Vec4::new(r.next(), r.next(), fade.x, fade.y); let base = b.pos.len() as u32; let k = ts.len();
-        for (i, t) in ts.iter().enumerate() { let side: &[f32] = if i == k - 1 { &[0.0] } else { &[-1.0, 1.0] }; for q in side { b.vertex(V { p: Vec3::new(x, *t, z), n: Vec3::new(c, s, 1e-6), uv: Vec2::new(q * wide, hh) }, Vec2::new(lean, rnd), col); } }
-        for i in 0..k as u32 - 1 { let o = base + i * 2; if i as usize == k - 2 { b.tri(o, o + 1, o + 2); } else { b.tri(o, o + 1, o + 2); b.tri(o + 1, o + 3, o + 2); } }
+        let at = Vec2::new(r.range(-0.5, 0.5), r.range(-0.5, 0.5)) * size; let (tall, hue, keep, spread) = (r.range(0.55, 1.0), r.next(), r.next(), r.range(0.012, 0.050));
+        for i in 0..per {
+            // Outer blades of a tuft lean out and are shorter, inner ones stand up.
+            let out = (i as f32 + r.next()) / per as f32; let a = i as f32 * 2.4 + r.range(-0.5, 0.5); let d = Vec2::from_angle(a); let q = at + d * spread * out.sqrt(); let hh = tall * r.range(0.62, 1.08) * (1.0 - 0.30 * out); let lean = 0.16 + 0.95 * out * r.range(0.5, 1.2); let twist = r.range(-0.5, 0.5); let side = Vec2::from_angle(a + twist); let side = Vec2::new(side.y, -side.x);
+            let wide = wide * r.range(0.65, 1.3); let col = Vec4::new((hue * 0.7 + r.next() * 0.3).clamp(0.0, 1.0), r.next(), fade.x, fade.y); let rnd = (keep * 0.75 + r.next() * 0.25).clamp(0.0, 1.0); let base = b.pos.len() as u32;
+            for (i, t) in ts.iter().enumerate() { let ends: &[f32] = if i == k - 1 { &[0.0] } else { &[-1.0, 1.0] }; for e in ends { b.vertex(V { p: Vec3::new(q.x, *t, q.y), n: Vec3::new(side.x, side.y, 1e-6), uv: Vec2::new(e * wide, hh) }, Vec2::new(lean, rnd), col); } }
+            for i in 0..k as u32 - 1 { let o = base + i * 2; b.tri(o, o + 1, o + 2); if i as usize != k - 2 { b.tri(o + 1, o + 3, o + 2); } }
+        }
     } b.build()
 }
 #[derive(Component)] pub struct GrassPatch { ring: usize, slot: IVec2 }
 struct Ring { size: f32, near: f32, far: f32 }
-const RINGS: [Ring; 3] = [Ring { size: 1.0, near: 0.0, far: 4.2 }, Ring { size: 2.0, near: 3.9, far: 11.5 }, Ring { size: 4.0, near: 10.0, far: 34.0 }];
+const RINGS: [Ring; 3] = [Ring { size: 1.0, near: 0.0, far: 3.4 }, Ring { size: 2.0, near: 3.0, far: 11.5 }, Ring { size: 4.0, near: 10.0, far: 34.0 }];
 fn reach(i: usize) -> i32 { (RINGS[i].far / RINGS[i].size).ceil() as i32 }
 pub fn spawn_grass(c: &mut Commands, me: &mut Assets<Mesh>, mat: Handle<SurfaceMaterial>, quality: u8) {
-    let dens = [[700.0, 220.0, 0.0], [1500.0, 520.0, 90.0], [2600.0, 850.0, 170.0]][quality.min(2) as usize];
+    let dens = [[1000.0, 230.0, 0.0], [2900.0, 620.0, 90.0], [5200.0, 1100.0, 190.0]][quality.min(2) as usize];
     for (i, ring) in RINGS.iter().enumerate() {
         if dens[i] <= 0.0 { continue; } let k = reach(i); let m: Vec<Handle<Mesh>> = (0..3).map(|s| me.add(patch(ring.size, dens[i], 3 - i, Vec2::new(ring.near, ring.far), [1.0, 1.35, 2.0][i], 100 + s + i as u32 * 10))).collect();
         for y in -k..=k { for x in -k..=k { let d = Vec2::new(x as f32, y as f32).length() * ring.size; if d - ring.size > ring.far || d + ring.size * 1.3 < ring.near { continue; } c.spawn((GrassPatch { ring: i, slot: IVec2::new(x, y) }, Mesh3d(m[((x * 7 + y * 13).rem_euclid(3)) as usize].clone()), MeshMaterial3d(mat.clone()), NotShadowCaster, Aabb { center: Vec3A::new(0.0, 1.0, 0.0), half_extents: Vec3A::new(ring.size * 0.75, 1.9, ring.size * 0.75) }, Transform::from_xyz(0.0, -99.0, 0.0))); } }

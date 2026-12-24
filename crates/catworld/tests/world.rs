@@ -27,3 +27,9 @@ fn day_night_and_rain_light_the_scene_differently() {
 }
 #[test]
 fn wind_keeps_its_direction_and_grows_with_speed() { let mut w = Wind::default(); let (mut slow, mut fast) = (Vec3::ZERO, Vec3::ZERO); for i in 0..400 { w.time = i as f32 * 0.37; w.speed = 1.0; slow += w.at(Vec3::Y); w.speed = 8.0; fast += w.at(Vec3::Y); } assert!(slow.xz().normalize().dot(w.dir) > 0.95); assert!(fast.length() > slow.length() * 7.0); }
+
+#[test]
+fn the_docks_have_a_look_of_their_own() {
+    let town = Town::first(9); let all = Regions::from_town(&town); let at = |n: &str| { let b = town.blocks.iter().find(|b| b.name == n).unwrap(); all.at(Vec2::new(b.x as f32, b.z as f32)) };
+    assert_eq!((at("Old Yard").style, at("Cooper Street").style, at("Quince Lane").style), (DOCKS, DOCKS, COZY)); assert!(at("Old Yard").saturation < at("Quince Lane").saturation);
+}

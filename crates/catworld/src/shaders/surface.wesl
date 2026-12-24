@@ -84,18 +84,19 @@ fn vertex(v: Vertex) -> Out {
     let m0 = map_at(root.xz, 0); let m1 = map_at(root.xz, 1); let m2 = map_at(root.xz, 2); let rnd = v.uv_b.y; let mu = map_uv(root.xz);
     let dist = distance(root.xz, view.world_position.xz); let inside = step(0., min(mu.x, mu.y)) * step(max(mu.x, mu.y), 1.);
     var keep = smoothstep(rnd * .85, rnd * .85 + .15, m0.r) * inside; keep *= smoothstep(v.color.b - .8, v.color.b, dist) * (1. - smoothstep(v.color.a * .75, v.color.a, dist));
+    let eye = distance(vec3(root.x, ground_y(m1) + .15, root.z), view.world_position); keep *= smoothstep(.20, .85, eye); // no stem right in front of the lens
     let push = cat_push(vec3(root.x, ground_y(m1), root.z), 1.9); let trod = max(m0.b * .85, push.y * .75);
     let hh = m0.g * .64 * v.uv.y * keep * mix(.72, 1.22, vnoise(root.xz * 1.9 + 60.)); let tall = smoothstep(.10, .3, m0.g * .64);
     let side = normalize((m * vec4(v.normal.x, 0., v.normal.y, 0.)).xyz); let face = normalize(vec3(-side.z, 0., side.x));
     let w = wind_at(world.wind, t, root); let flut = .5 * sin(t * 5.3 + rnd * 40. + root.x * 3.) * length(w) * .02;
     var lean = face.xz * v.uv_b.x + w * (.035 + .05 * tall) * (.6 + .5 * v.color.g) + side.xz * flut + push.xz * 7. + face.xz * trod * 1.3 * sign(rnd - .5);
-    lean = lean / (1. + .55 * length(lean)); let droop = lean * s * s; let flat_ = 1. - .45 * dot(lean, lean) * s - .4 * trod * s;
-    let width = mix(.0022, .0042, tall) * (.7 + .6 * v.color.g) * (1. + dist * .22) * (1. - .92 * s * s) * smoothstep(.02, .25, keep);
+    lean = lean / (1. + .55 * length(lean)); let droop = lean * s * mix(s, s * s, .35); let flat_ = 1. - .45 * dot(lean, lean) * s - .4 * trod * s;
+    let width = mix(.0012, .0019, tall) * (.7 + .6 * v.color.g) * (1. + dist * .42) * (1. - .94 * s * s * s) * smoothstep(.02, .25, keep);
     p = root + vec3(droop.x, s * max(flat_, .12), droop.y) * hh + side * v.uv.x * width; p.y = ground_y(m1) - .004 + (p.y - root.y);
     n = normalize(face * .55 + side * v.uv.x * .55 + normalize(vec3(-lean.x * s * 1.6, 1., -lean.y * s * 1.6)) * .9);
     if (dot(n, view.world_position - p) < 0.) { n = normalize(reflect(n, face)); }
-    let old = smoothstep(.55, 1., vnoise(root.xz * .9) + .35 * v.color.r - .1); let clump = vnoise(root.xz * 2.3 + 17.); let pick = fract(rnd * 57.31 + v.color.r * 13.7); let dead = step(.90 - .10 * tall, pick); var c = m2.rgb * m2.rgb * mix(vec3(.70, .86, .72), vec3(1.22, 1.10, .82), clump); c = mix(c, vec3(.30, .23, .10), old * .4 * (tall * .45 + .25)); c = mix(c, mix(vec3(.36, .27, .13), vec3(.20, .13, .06), v.color.r), dead * .85);
-    c *= .72 + .55 * v.color.r; o.color = vec4(c, m1.g * mix(mix(.42, .70, smoothstep(.25, .02, m0.g)), 1., s)); o.uv = vec2(v.uv.x, s); o.uv_b = vec2(rnd, tall);
+    let old = smoothstep(.55, 1., vnoise(root.xz * .9) + .35 * v.color.r - .1); let clump = vnoise(root.xz * 2.3 + 17.); let pick = fract(rnd * 57.31 + v.color.r * 13.7); let dead = step(.90 - .10 * tall, pick); var c = m2.rgb * m2.rgb * mix(vec3(.84, .92, .88), vec3(1.12, 1.06, .92), clump); c = mix(c, vec3(.30, .23, .10), old * .4 * (tall * .45 + .25)); c = mix(c, mix(vec3(.36, .27, .13), vec3(.20, .13, .06), v.color.r), dead * .85);
+    c *= .72 + .55 * v.color.r; o.color = vec4(c, m1.g * mix(mix(.46, .72, smoothstep(.25, .02, m0.g)), 1., smoothstep(0., .75, s))); o.uv = vec2(v.uv.x, s); o.uv_b = vec2(rnd, tall);
 }
     @if(VISIBILITY_RANGE_DITHER) { o.dither = mesh_functions::get_visibility_range_dither_level(v.instance, m[3]); }
     o.world_position = vec4(p, 1.); o.normal = n; o.clip = position_world_to_clip(p);
@@ -168,7 +169,7 @@ fn room(i: Out, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let lo = vec3(-.7 - r1, -.95, 0.); let hi = vec3(size.x + .6 + r2, size.y + .45, 2.6 + r3);
     let tx = (select(lo.x, hi.x, rd.x > 0.) - ro.x) / rd.x; let ty = (select(lo.y, hi.y, rd.y > 0.) - ro.y) / rd.y; let tz = hi.z / rd.z; let t = min(min(abs(tx), abs(ty)), tz); let q = ro + rd * t;
     let paper = mix(vec3(.62, .55, .42), mix(vec3(.38, .47, .42), vec3(.60, .40, .33), step(.5, r2)), step(.35, r1)); var c = paper;
-    let lamp = vec3(mix(lo.x, hi.x, .3 + .4 * r3), hi.y - .35, 1.4); let lit = i.color.w * step(.35, r3 + .15) * world.ambient.w;
+    let lamp = vec3(mix(lo.x, hi.x, .3 + .4 * r3), hi.y - .35, 1.4); let lit = i.color.w * step(.35, r3 + .15) * world.ambient.w * (1. + luma(world.ambient.rgb) * 2.2);
     if (abs(ty) <= t + .001) { c = select(vec3(.30, .19, .11) * (.7 + .5 * hash21(vec2(floor(q.x * 7.), 2.))), vec3(.72, .70, .66), rd.y > 0.); }
     else if (tz <= t + .001) {
         c *= .9 + .1 * step(.5, fract(q.x * 6.)); let u = (q.xy - lo.xy) / (hi.xy - lo.xy);
@@ -200,12 +201,12 @@ fn age(s0: Surf, p: vec3<f32>, wear: f32, soft: bool, h: f32, big: f32, m1: vec4
     let st = fbm(vec2(dot(p.xz, normalize(vec2(-g.z, g.x) + 1e-4)) * 7., p.y * .35), 3); s.c *= 1. - smoothstep(.46, .72, st) * steep * (.10 + .34 * wear);
     // Moss: damp places, that is upward or north faces (-z), feet of walls and shade.
     let damp = .50 * smoothstep(.35, .95, g.y) + .30 * smoothstep(.2, .9, -g.z) + .42 * smoothstep(.45, .0, up) + .34 * smoothstep(.75, .3, m1.g);
-    let mo = smoothstep(.70, .90, damp * (.25 + .75 * wear) + .42 * n1 + .22 * big - .24 * h + .12 * n2 - .04);
+    let mo = smoothstep(.68, 1.02, damp * (.25 + .75 * wear) + .42 * n1 + .22 * big - .24 * h + .12 * n2 - .04);
     if (mo > .01 && soft) {
         let k = vec2(g.z, -g.x) / max(length(g.xz), .05); let top = abs(g.y) > .6;
         let uv = select(vec2(dot(p.xz, k), -p.y), p.xz, top); let dx = select(vec2(dot(DPX.xz, k), -DPX.y), DPX.xz, top); let dy = select(vec2(dot(DPY.xz, k), -DPY.y), DPY.xz, top);
         let m = tap(uv * .9, dx * .9, dy * .9, MOSS);
-        s.c = mix(s.c, m.c * vec3(.46, .74, .40) * (.75 + .5 * n2), mo); s.n = normalize(mix(s.n, g + (s.n - g) * .4 + vec3(m.n.x, 0., m.n.y) * .5, mo)); s.r = mix(s.r, .96, mo); s.ao *= mix(1., .85, mo);
+        s.c = mix(s.c, mix(vec3(luma(m.c)), m.c, .6) * vec3(.62, .66, .44) * (.6 + .5 * n2), mo); s.n = normalize(mix(s.n, g + (s.n - g) * .4 + vec3(m.n.x, 0., m.n.y) * .5, mo)); s.r = mix(s.r, .96, mo); s.ao *= mix(1., .85, mo);
     }
     return s;
 }
@@ -226,7 +227,7 @@ fn ground(p: vec3<f32>, g: vec3<f32>) -> Surf {
     let n1 = fbm(q * 1.3, 3); let n2 = vnoise(q * 6.); let far = smoothstep(4., 24., distance(p, view.world_position));
     var o = Surf(vec3(0.), g, 0., 0., .5, 0., vec3(0.), 0.); var sum = 0.; var h = 0.; var nt = vec2(0.);
     // Weights from the map, roughened, then the higher material wins.
-    let jag = (n2 - .5) * .35 + (n1 - .45) * .5; let bare = smoothstep(.30, .62, m0.b + jag * .7); let pond = smoothstep(-.02, -.10, p.y - world.time.z) * step(.001, world.time.w); let slab = m3.a;
+    let jag = (n2 - .5) * .35 + (n1 - .45) * .5; let bare = smoothstep(.22, .74, m0.b + jag * .8 + (vnoise(q * 31.) - .5) * .30); let pond = smoothstep(.115, .02, p.y - world.time.z + (n2 - .5) * .05) * step(.001, world.time.w); let slab = m3.a;
     let soft = (1. - max(m3.b, m1.r)) * (1. - slab);
     var w = array<f32, 5>(m0.r * (1. - bare) * soft, (1. - m0.r) * .75 * (1. - bare) * soft, max(bare, pond) * soft, m3.b * (1. - slab), m1.r * (1. - slab));
     var ids = array<i32, 5>(GRASSY, MOSS, SOIL, SETTS, ASPHALT); var sc = array<f32, 5>(.8, .62, .9, .72, 1.);
@@ -239,17 +240,17 @@ fn ground(p: vec3<f32>, g: vec3<f32>) -> Surf {
     for (var k = 0; k < 5; k++) {
         if (w[k] < .02) { continue; }
         let b = max(w[k] + tx[k].h * .45 - top + .16, 0.); var c = tx[k].c;
-        if (k == 0) { let tint = m2.rgb * m2.rgb * 1.05; c = mix(c * vec3(.62, .60, .55), tint * (luma(c) / .14) * mix(.55, .80, far), .75); } else if (k == 1) { c *= vec3(.62, .60, .55); } else if (k == 2) { c *= mix(1., .55, pond) * (.85 + .3 * n1); } else if (k == 4) { c *= .72; }
+        if (k <= 1) { let clump = vnoise(q * 2.3 + 17.); let tint = m2.rgb * m2.rgb * mix(vec3(.84, .92, .88), vec3(1.12, 1.06, .92), clump); let grain = clamp(luma(c) / select(.06, .14, k == 0), .45, 1.7); let thatch = vec3(.125, .100, .058); c = mix(tint * mix(.34, .74, far), thatch * .55, saturate(.18 + .55 * (n2 - .35) + .5 * (1. - m0.r)) * (1. - .6 * far)) * mix(grain, 1., .55 + .3 * far); } else if (k == 2) { c *= mix(vec3(1.), vec3(.42, .40, .36), pond) * (.85 + .3 * n1); } else if (k == 4) { c = mix(vec3(.088, .086, .084), c, .40 * (1. - .6 * far)) * (.88 + .24 * n1); tx[k].n *= .45 * (1. - .7 * far); tx[k].ao = mix(1., tx[k].ao, .4); }
         sum += b; o.c += c * b; nt += tx[k].n * b; o.r += tx[k].r * b; o.ao += tx[k].ao * b; h += tx[k].h * b;
     }
     if (slab > .02) { // concrete flags, laid in a staggered bond
         let row = floor(q.y / .45); let u = vec2(q.x + .3 * abs(row % 2.) + hash21(vec2(row, 1.)) * .1, q.y); let id = vec2(floor(u.x / .6), row); let f = vec2(fract(u.x / .6) * .6, fract(q.y / .45) * .45); let e = min(min(f.x, .6 - f.x), min(f.y, .45 - f.y)) + (n2 - .5) * .006;
         let r = hash22(id + 5.); let t = tap(q * .85 + r * 7., dx * .85, dy * .85, PLASTER); let px = .5 * (length(dx) + length(dy)); let joint = (1. - smoothstep(.004, .012 + px, e)) * min(1., .009 / (px + .001)); let mt = tap(q * .9, dx * .9, dy * .9, MOSS);
-        let b = max(slab + .5 - .4 * joint - top + .1, 0.) * step(.4, slab + jag * .3); var c = t.c * mix(vec3(.30, .285, .25), vec3(.41, .385, .335), r.x) * (.8 + .25 * n1); c = mix(c, mt.c * vec3(.45, .52, .33), max(joint, smoothstep(.62, .8, n1 + .22 * (1. - m1.g) + .12 * smoothstep(.05, .0, e))));
+        let b = max(slab + .5 - .4 * joint - top + .1, 0.) * step(.4, slab + jag * .3); var c = t.c * mix(vec3(.30, .285, .25), vec3(.41, .385, .335), r.x) * (.8 + .25 * n1); c = mix(c, mix(vec3(luma(mt.c)), mt.c, .55) * vec3(.46, .46, .36), max(joint, smoothstep(.62, .8, n1 + .22 * (1. - m1.g) + .12 * smoothstep(.05, .0, e))));
         let round = vec2(select(0., sign(f.x - .3), min(f.x, .6 - f.x) < .014), select(0., sign(f.y - .225), min(f.y, .45 - f.y) < .014)) * .35;
         sum += b; o.c += c * b; nt += (t.n * .8 + (r - .5) * .035 + round) * b; o.r += .86 * b; o.ao += (1. - .55 * joint) * b; h += (.7 - .5 * joint) * b;
     }
-    let k = 1. / max(sum, 1e-4); o.c *= k; nt *= k; o.r *= k; o.ao = mix(1., o.ao * k, .6) * (.28 + .72 * m1.g); h *= k; o.c *= mix(1., .82 + .36 * n1, .8); o.c *= 1. - .62 * smoothstep(.12, .42, m0.g * .64) * m0.r; // tall grass shades its own foot
+    let k = 1. / max(sum, 1e-4); o.c *= k; nt *= k; o.r *= k; o.ao = mix(1., o.ao * k, .6) * (.48 + .52 * m1.g); h *= k; o.c *= mix(1., .82 + .36 * n1, .8); o.c *= 1. - .62 * smoothstep(.12, .42, m0.g * .64) * m0.r; // tall grass shades its own foot
     // Puddles fill the hollows first.
     let open = 1. - step(.03, m3.r); let fillv = world.weather.z * 1.15; let pud = smoothstep(-.03, .05, fillv * (m1.b + .12 * (n1 - .45)) - .64 - .10 * slab - h * .10 * (1. - fillv * .5)) * (1. - m0.r * .75) * open; let film = saturate(world.weather.y * 1.2) * mix(.25, 1., open); let l = luma(o.c);
     o.c = mix(o.c, mix(vec3(l), o.c, 1.2) * .55, max(film, pud)); o.r = mix(o.r, .58, film * .8); o.r = mix(o.r, .035, pud); o.c = mix(o.c, o.c * vec3(.75, .72, .62), pud); o.spec = mix(.5, .38, pud);
@@ -263,15 +264,15 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
     @if(VISIBILITY_RANGE_DITHER) { pbr_functions::visibility_range_dither(i.clip, i.dither); }
     let p = i.world_position.xyz; let v = normalize(view.world_position - p); let g = normalize(i.normal); let layer = i32(i.uv_b.x + .5); let dist = distance(p, view.world_position);
     DPX = dpdx(p); DPY = dpdy(p); let dx = dpdx(i.uv); let dy = dpdy(i.uv); let gw = fwidth(g);
-    var s = Surf(vec3(.5), g, .8, i.color.a, .5, 0., vec3(0.), 0.);
+    var s = Surf(vec3(.5), g, .8, i.color.a, .5, 0., vec3(0.), 0.); var coat = 0.;
 @if(GROUND) { s = ground(p, g); let r = reflect(-v, s.n); if (r.y < .03) { s.n = normalize(normalize(vec3(r.x, .03, r.z)) + v); } } // wet ground must not mirror what is below it
 @if(GRASS) {
-    let w = world.weather.y; let rib = 1. - smoothstep(.0, .22, abs(i.uv.x)); let vein = .5 + .5 * cos(i.uv.x * 22.); let bro = smoothstep(.72, .95, i.uv.y + .35 * i.uv_b.x) * i.uv_b.y; s.c = mix(i.color.rgb, luma(i.color.rgb) * vec3(1.45, 1.05, .55), .55 * bro) * mix(mix(.55, .30, i.uv_b.y), mix(1.12, 1.0, i.uv_b.y), smoothstep(0., .8, i.uv.y)) * (1. + .22 * rib - .13 * vein * (1. - smoothstep(1.5, 5., dist))) * mix(1., .80, w); s.r = mix(mix(.75, .58, i.uv.y), .25, w); s.spec = mix(.16, .45, w); s.thin = .42; s.n = normalize(g + vec3(0., .25, 0.));
+    let w = world.weather.y; let rib = 1. - smoothstep(.0, .22, abs(i.uv.x)); let vein = .5 + .5 * cos(i.uv.x * 22.); let bro = smoothstep(.72, .95, i.uv.y + .35 * i.uv_b.x) * i.uv_b.y; s.c = mix(i.color.rgb, luma(i.color.rgb) * vec3(1.45, 1.05, .55), .55 * bro) * mix(mix(.50, .26, i.uv_b.y), 1.08, smoothstep(0., .75, i.uv.y)) * (1. + .22 * rib - .13 * vein * (1. - smoothstep(1.5, 5., dist))) * mix(1., .80, w); s.r = mix(mix(.75, .58, i.uv.y), .25, w); s.spec = mix(.16, .45, w); s.thin = mix(.35, .62, i.uv.y); s.n = normalize(g + vec3(0., .25, 0.));
 }
 @if(LEAF) {
-    let a = textureSample(col_tex, tile_smp, i.uv, layer); let b = textureSample(nrm_tex, tile_smp, i.uv, layer); if (a.a < CUT) { discard; }
+    let a = textureSample(col_tex, tile_smp, i.uv, layer); let b = textureSample(nrm_tex, tile_smp, i.uv, layer); if (a.a < CUT || dist < .16 + .30 * hash21(floor(i.clip.xy))) { discard; }
     let fr = frame(g, dx, dy); let nt = b.xy * 2. - 1.; s.n = normalize(fr * vec3(nt * .75, 1.)); if (dot(s.n, v) < 0.) { s.n = normalize(s.n - 1.6 * dot(s.n, v) * v); }
-    let hue = vnoise(p.xz * .7 + p.y * .5); s.c = a.rgb * i.color.rgb * mix(vec3(.9, .95, .9), vec3(1.12, 1.04, .8), hue); s.r = b.z; s.ao = i.color.a * mix(.8, 1., b.a); s.thin = .44; s.spec = .26;
+    let hue = vnoise(p.xz * .7 + p.y * .5); s.c = a.rgb * i.color.rgb * mix(vec3(.94, .97, .95), vec3(1.08, 1.03, .88), hue); s.c = mix(vec3(luma(s.c)) * vec3(1.02, 1., .92), s.c, .88); s.r = b.z; s.ao = i.color.a * mix(.8, 1., b.a); s.thin = .44; s.spec = .26;
     if (!front && layer != LITTER) { s.c = mix(s.c, vec3(luma(s.c)) * vec3(.95, 1.05, .8), .35) * 1.25; s.r = .7; }
     let w = world.weather.y * smoothstep(-.2, .5, s.n.y); s.c *= mix(1., .82, w); s.r = mix(s.r, .16, w * .9); s.spec = mix(s.spec, .5, w);
 }
@@ -281,8 +282,8 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
     if (layer == GLASS) {
         s.c = vec3(.012); s.em = room(i, g, v); s.r = .035 + .05 * smoothstep(.5, .8, fbm(i.uv * 3. + i.color.z * 9., 3)); s.spec = .55; let e = (vec2(vnoise(i.uv * 1.7 + i.color.z * 50.), vnoise(i.uv * 1.9 + 70.)) - .5) * .02; let sd = cross(vec3(0., 1., 0.), g); s.n = normalize(g + sd * e.x + vec3(0., e.y, 0.));
         s.ao = 1.; let rain = world.weather.x * shelter; if (rain > .02) { let q = i.uv * vec2(38., 24.); let c = floor(q); let r = hash22(c + i.color.z * 9.); let d = fract(q) - .2 - .6 * r; let drop = smoothstep(.22, .05, length(d * vec2(1., .75))) * step(r.x, rain * .8); s.n = normalize(s.n + (sd * d.x + vec3(0., d.y, 0.)) * drop * 3.); s.em *= 1. - .35 * drop; }
-    } else if (layer == LAMP) { s.c = vec3(.75, .70, .6); s.r = .3; s.em = tint * world.ambient.w * 260.;
-    } else if (layer == FLAP) { s.c = tint; s.r = .28;
+    } else if (layer == LAMP) { s.c = vec3(.75, .70, .6); s.r = .3; s.em = tint * world.ambient.w * (260. + luma(world.ambient.rgb) * 420.);
+    } else if (layer == FLAP) { s.c = tint; s.r = .07; s.spec = .75;
     } else {
         var t: Tex; let fr = frame(g, dx, dy);
         if (layer == BRICK) { t = bricks(i.uv, dx, dy); s.c = mix(vec3(luma(t.c)), t.c, .92) * tint * (.82 + .36 * big); }
@@ -294,8 +295,8 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
         else if (layer == ROOF) { t = hex(i.uv * .9, dx * .9, dy * .9, CLAY, true); s.c = t.c * 2. * tint * (.78 + .44 * big); }
         else if (layer == FELT) { t = tap(i.uv, dx, dy, ASPHALT); s.c = t.c * tint; }
         else if (layer == CAR) {
-            let up = p.y - ground_y(m1); let dust = saturate(smoothstep(.62, .12, up + .12 * big) * .75 + .22 * smoothstep(.6, 1., g.y) * big) * (.35 + .65 * wear); let spot = smoothstep(.80 - .10 * wear, .86, vnoise(i.uv * 21.) * .55 + vnoise(i.uv * 63. + 4.) * .25 + .30 * smoothstep(.5, .15, up)) * smoothstep(.35, .7, wear);
-            t = Tex(vec3(.5), .5, vec2(0.), .5, 1.); s.c = mix(tint, vec3(.16, .13, .095), dust * .8); s.c = mix(s.c, vec3(.10, .035, .013), spot); t.r = mix(mix(.17 + .22 * wear, .8, dust), .9, spot); s.spec = mix(.62, .3, max(dust, spot)); porous = .05;
+            let up = p.y - ground_y(m1); let dust = saturate(smoothstep(.62, .12, up + .12 * big) * .30 + .05 * smoothstep(.6, 1., g.y) * big) * (.25 + .75 * wear); let spot = smoothstep(.80 - .10 * wear, .86, vnoise(i.uv * 21.) * .55 + vnoise(i.uv * 63. + 4.) * .25 + .30 * smoothstep(.5, .15, up)) * smoothstep(.35, .7, wear);
+            t = Tex(vec3(.5), .5, vec2(0.), .5, 1.); s.c = mix(tint * .55, vec3(.13, .115, .095), dust * .7); s.c = mix(s.c, vec3(.10, .035, .013), spot); t.r = mix(mix(.42, .85, dust), .9, spot); coat = (1. - .8 * dust) * (1. - spot); s.spec = .15; porous = .05;
         }
         else if (layer == RUSTY) {
             let up = p.y - ground_y(m1); t = hex(i.uv * .8, dx * .8, dy * .8, PLASTER, true); let a = fbm(i.uv * vec2(2.2, 1.4) + big * 3., 4); let run = fbm(vec2(i.uv.x * 13., i.uv.y * .45), 3); let edge = smoothstep(.35, .0, up) + smoothstep(2.2, 2.6, up) * .6;
@@ -317,6 +318,7 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> FragmentOutput {
     s.r = sqrt(sqrt(saturate(pow(s.r, 4.) + min(.35 * dot(gw, gw), .18) + .02 * smoothstep(10., 60., dist))));
     var q = pbr_types::pbr_input_new(); q.material.base_color = vec4(s.c, 1.); q.material.perceptual_roughness = clamp(s.r, .035, 1.); q.material.metallic = s.metal; q.material.reflectance = vec3(s.spec); q.material.emissive = vec4(s.em, 1.);
     q.material.flags = pbr_types::STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT | pbr_types::STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE; q.material.diffuse_transmission = s.thin; q.material.thickness = .02;
+    @if(STANDARD_MATERIAL_CLEARCOAT) { q.material.clearcoat = coat; q.material.clearcoat_perceptual_roughness = .06; q.clearcoat_N = select(-g, g, dot(g, v) >= 0.); }
     q.frag_coord = i.clip; q.world_position = i.world_position; q.world_normal = select(-g, g, dot(g, v) >= 0.); q.N = s.n; q.V = v; q.diffuse_occlusion = vec3(s.ao); q.specular_occlusion = saturate(pow(max(dot(s.n, v), 0.) + s.ao, 2.) - 1. + s.ao);
     q.flags = mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT | mesh_types::MESH_FLAGS_TRANSMITTED_SHADOW_RECEIVER_BIT;
     var o: FragmentOutput; o.color = pbr_functions::apply_pbr_lighting(q); o.color = pbr_functions::main_pass_post_lighting_processing(q, o.color); return o;

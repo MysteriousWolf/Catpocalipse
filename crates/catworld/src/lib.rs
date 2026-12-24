@@ -19,6 +19,7 @@ pub mod sky;
 pub mod textures;
 pub mod town_props;
 pub mod trees;
+pub mod clutter;
 pub mod weather;
 pub mod wind;
 
@@ -45,10 +46,11 @@ impl Plugin for CatWorldPlugin {
         app.add_plugins(material::plugin).insert_resource(Quality(self.quality)).insert_resource(Plan(layout::Layout::new(self.town.clone()))).insert_resource(Regions::from_town(&self.town)).insert_resource(ClearColor(Color::BLACK));
         app.insert_resource(bevy::light::GlobalAmbientLight { brightness: 0.0, ..default() });
         app.init_resource::<Look>().init_resource::<TimeOfDay>().init_resource::<DayLight>().init_resource::<Weather>().init_resource::<Wind>().init_resource::<Walkers>().init_resource::<Ripples>();
-        app.add_systems(Startup, (build, (sky::setup, weather::setup)).chain()).add_systems(Update, (look, sky::update, weather::update, ground::follow_grass, place::stream, place::lamps).chain());
+        app.add_systems(Startup, (build, (sky::setup, weather::setup)).chain()).add_systems(Update, (look, sky::update, weather::update, ground::follow_grass, place::stream, place::lamps, clutter::birds).chain());
     }
 }
-#[derive(Resource)] pub(crate) struct Plan(pub layout::Layout);
+/// The town as it is drawn.
+#[derive(Resource)] pub struct Plan(pub layout::Layout);
 
 fn build(mut c: Commands, plan: Res<Plan>, regions: Res<Regions>, q: Res<Quality>, mut me: ResMut<Assets<Mesh>>, mut im: ResMut<Assets<Image>>, mut ma: ResMut<Assets<material::SurfaceMaterial>>, mut wa: ResMut<Assets<material::WaterMaterial>>) {
     let l = &plan.0; let t0 = bevy::platform::time::Instant::now(); let mut marks = String::new(); let mut mark = |n: &str| marks += &format!("{n} {:.1} ", t0.elapsed().as_secs_f32()); let (col, nrm) = textures::load(q.0); let (col, nrm) = (im.add(col), im.add(nrm)); mark("textures"); let map = im.add(ground::map(l, &regions, [1024, 1536, 2048][q.0.min(2) as usize]));

@@ -39,7 +39,9 @@ fn half(x: f32) -> u16 { let b = x.clamp(0.0, 65000.0).to_bits(); let e = (b >> 
 fn cube_dir(face: usize, x: usize, y: usize, n: usize) -> Vec3 { let u = (x as f32 + 0.5) / n as f32 * 2.0 - 1.0; let v = (y as f32 + 0.5) / n as f32 * 2.0 - 1.0; match face { 0 => Vec3::new(1.0, -v, -u), 1 => Vec3::new(-1.0, -v, u), 2 => Vec3::new(u, 1.0, v), 3 => Vec3::new(u, -1.0, -v), 4 => Vec3::new(u, -v, 1.0), _ => Vec3::new(-u, -v, -1.0) }.normalize() }
 fn cube(n: u32, mips: u32) -> Image {
     let mut i = Image::new_uninit(Extent3d { width: n, height: n, depth_or_array_layers: 6 }, TextureDimension::D2, TextureFormat::Rgba16Float, RenderAssetUsages::default()); let mut len = 0; for m in 0..mips { len += ((n >> m) * (n >> m)) as usize * 6 * 8; } i.data = Some(vec![0; len]);
-    i.texture_descriptor.mip_level_count = mips; i.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST; i.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() }); i
+    // No COPY_DST: with it Bevy writes a changed picture into the old texture, but only its sharpest level, and rough
+    // things would stay lit by the hour the game began. Without it a new texture with all levels is made.
+    i.texture_descriptor.mip_level_count = mips; i.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING; i.texture_view_descriptor = Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() }); i
 }
 fn cos_blur(src: &[(Vec3, Vec3)], d: Vec3, p: f32) -> Vec3 { let (mut s, mut w) = (Vec3::ZERO, 0.0); for (q, c) in src { let k = d.dot(*q); if k > 0.0 { let k = k.powf(p); s += *c * k; w += k; } } s / w.max(1e-6) }
 
@@ -57,17 +59,20 @@ pub fn daylight(t: &TimeOfDay, w: &Weather, ground: Vec3, out: Option<(&mut Vec<
     let ambient = mean.lerp(cloud_l, ov); let key = if sun.y > -0.03 { direct * through } else { moonlight }; let key_dir = if sun.y > -0.03 { sun } else { moon };
     let bounce = ground * (key * key_dir.y.max(0.0) / std::f32::consts::PI + ambient) * 0.75;
     let src: Vec<(Vec3, Vec3)> = dirs.iter().zip(&clear).map(|(d, c)| (*d, if d.y > 0.0 { sky(*d, *c) } else { bounce })).collect();
-    let mut hor = Vec3::ZERO; for k in 0..12 { let a = k as f32 * 0.5236; let d = Vec3::new(a.cos(), 0.06, a.sin()).normalize(); hor += sky(d, sky_clear(d, sun, mie) * SUN_LUX + night_sky) / 12.0; }
+    let mut hor = Vec3::ZERO; for k in 0..12 { let a = k as f32 * std::f32::consts::FRAC_PI_6; let d = Vec3::new(a.cos(), 0.06, a.sin()).normalize(); hor += sky(d, sky_clear(d, sun, mie) * SUN_LUX + night_sky) / 12.0; }
+    // What lights matt things. Down here half the horizon is walls, hedges and ground that send warm light back, and the
+    // eye takes some of the blue out of shade. Only the mirror level below keeps the plain sky.
+    let soft = |d: Vec3, c: Vec3| { let grey = Vec3::splat(c.dot(Vec3::new(0.2126, 0.7152, 0.0722))); if d.y > 0.0 { grey.lerp(c, 0.42).lerp(bounce, 0.60 * smooth(0.55, 0.0, d.y)) } else { grey.lerp(c, 0.8) } };
     if let Some((dif, spec)) = out {
         let put = |v: &mut Vec<u8>, c: Vec3| for k in [half(c.x), half(c.y), half(c.z), half(1.0)] { v.extend(k.to_le_bytes()) }; dif.clear(); spec.clear();
-        let coarse: Vec<(Vec3, Vec3)> = src.iter().step_by(1).copied().collect();
+        let coarse: Vec<(Vec3, Vec3)> = src.iter().map(|(d, c)| (*d, soft(*d, *c))).collect();
         for f in 0..6 { for y in 0..8 { for x in 0..8 { put(dif, cos_blur(&coarse, cube_dir(f, x, y, 8), 1.0)); } } }
-        for f in 0..6 { for m in 0..6 { let n = 32usize >> m; for y in 0..n { for x in 0..n { let d = cube_dir(f, x, y, n); put(spec, if m == 0 { if d.y > 0.0 { sky(d, sky_clear(d, sun, mie) * SUN_LUX + night_sky) } else { bounce * (1.0 - 0.0 * d.y) } } else { cos_blur(&src, d, [0.0, 180.0, 60.0, 18.0, 6.0, 2.0][m]) }); } } } }
+        for f in 0..6 { for m in 0..6 { let n = 32usize >> m; for y in 0..n { for x in 0..n { let d = cube_dir(f, x, y, n); put(spec, if m == 0 { if d.y > 0.0 { sky(d, sky_clear(d, sun, mie) * SUN_LUX + night_sky) } else { bounce } } else { cos_blur(&coarse, d, [0.0, 180.0, 60.0, 18.0, 6.0, 2.0][m]) }); } } } }
     }
     // Exposure follows the light but not all the way, so noon stays bright and night stays dark.
     let low = if sun.y > -0.03 { 0.42 * smooth(-0.03, 0.22, sun.y) } else { 0.42 }; let e = key * key_dir.y.max(low) + ambient * std::f32::consts::PI; let l = e.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * 0.18 / std::f32::consts::PI; let ev = (l.max(1e-4) * 8.0).log2();
-    let ev100 = ev + (13.0 - ev).max(0.0) * 0.12 - 1.80 + 1.75 * smooth(0.4, 0.95, w.cloud) * (1.0 - night) + 2.7 * smooth(0.16, -0.04, sun.y) * smooth(-0.30, -0.10, sun.y);
-    DayLight { sun, moon, key, key_dir, ambient, horizon: hor, ev100, lamps: smooth(0.06, -0.05, sun.y).max(0.0) + 0.0 }
+    let ev100 = ev + (13.0 - ev).max(0.0) * 0.12 - 1.62 + 1.75 * smooth(0.4, 0.95, w.cloud) * (1.0 - night) + 2.5 * smooth(0.16, -0.04, sun.y) * smooth(-0.30, -0.10, sun.y);
+    DayLight { sun, moon, key, key_dir, ambient, horizon: hor, ev100, lamps: smooth(0.06, -0.05, sun.y) }
 }
 
 #[derive(Component)] pub struct KeyLight;
@@ -98,6 +103,19 @@ pub fn update(time: Res<Time>, mut t: ResMut<TimeOfDay>, w: Res<Weather>, look: 
     for (e, x, f, m) in &mut cams {
         if let Some(mut x) = x { *x = ex; } else { c.entity(e).insert(ex); }
         let fog = DistanceFog { color: col, directional_light_color: Color::NONE, directional_light_exponent: 8.0, falloff: FogFalloff::Exponential { density: 1.0 / vis } }; if let Some(mut f) = f { *f = fog; } else { c.entity(e).insert(fog); }
-        if m.is_none() { c.entity(e).insert(EnvironmentMapLight { diffuse_map: maps.dif.clone(), specular_map: maps.spec.clone(), intensity: 2.3, ..default() }); }
+        if m.is_none() { c.entity(e).insert(EnvironmentMapLight { diffuse_map: maps.dif.clone(), specular_map: maps.spec.clone(), intensity: 3.7, ..default() }); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_changed_sky_replaces_every_level() { let i = cube(32, 6); assert_eq!(i.texture_descriptor.mip_level_count, 6); assert!(!i.texture_descriptor.usage.contains(TextureUsages::COPY_DST)); }
+    /// Light from all round on a wall in the shade at noon: a little cool, not blue.
+    #[test]
+    fn shade_is_not_blue() {
+        let (mut a, mut b) = (Vec::new(), Vec::new()); daylight(&TimeOfDay::default(), &Weather::default(), Vec3::new(0.16, 0.15, 0.10), Some((&mut a, &mut b)));
+        let f = |i: usize| { let h = u16::from_le_bytes([a[i], a[i + 1]]) as i32; f32::from_bits((((h >> 10) + 112) << 23 | (h & 1023) << 13) as u32) }; let at = 5 * 64 * 8 + (4 * 8 + 4) * 8; assert!(f(at + 4) / f(at) < 1.45, "blue over red {}", f(at + 4) / f(at));
     }
 }

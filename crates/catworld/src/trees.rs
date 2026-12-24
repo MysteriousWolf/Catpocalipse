@@ -10,14 +10,14 @@ pub struct Tree { pub bark: [Mesh; 3], pub leaf: [Mesh; 3] }
 
 struct Style { bark: u32, bark_tint: Vec3, leaf: u32, tint: Vec3, points: usize, radius: Vec3, centre: f32, first: f32, reach: f32, droop: f32, up: f32, trunk: f32, card: f32, per: usize }
 fn style(s: Species) -> Style { match s {
-    Species::Apple => Style { bark: BARK, bark_tint: Vec3::new(0.95, 0.92, 0.9), leaf: LEAF_APPLE, tint: Vec3::ONE, points: 620, radius: Vec3::new(2.5, 1.65, 2.5), centre: 3.35, first: 1.25, reach: 1.3, droop: -0.02, up: 0.05, trunk: 0.19, card: 0.31, per: 5 },
-    Species::Birch => Style { bark: BIRCH, bark_tint: Vec3::splat(0.78), leaf: LEAF_BIRCH, tint: Vec3::new(1.0, 1.02, 0.95), points: 520, radius: Vec3::new(1.65, 3.0, 1.65), centre: 5.0, first: 2.1, reach: 1.1, droop: -0.10, up: 0.16, trunk: 0.135, card: 0.30, per: 5 },
-    Species::Lime => Style { bark: BARK, bark_tint: Vec3::new(0.80, 0.82, 0.80), leaf: LEAF_APPLE, tint: Vec3::new(1.12, 1.10, 0.85), points: 760, radius: Vec3::new(2.3, 2.9, 2.3), centre: 4.9, first: 1.9, reach: 1.25, droop: 0.0, up: 0.12, trunk: 0.21, card: 0.31, per: 5 },
+    Species::Apple => Style { bark: BARK, bark_tint: Vec3::new(0.95, 0.92, 0.9), leaf: LEAF_APPLE, tint: Vec3::ONE, points: 900, radius: Vec3::new(2.5, 1.65, 2.5), centre: 3.35, first: 1.25, reach: 1.3, droop: -0.02, up: 0.05, trunk: 0.19, card: 0.27, per: 7 },
+    Species::Birch => Style { bark: BIRCH, bark_tint: Vec3::splat(0.78), leaf: LEAF_BIRCH, tint: Vec3::new(1.0, 1.02, 0.95), points: 780, radius: Vec3::new(1.65, 3.0, 1.65), centre: 5.0, first: 2.1, reach: 1.1, droop: -0.10, up: 0.16, trunk: 0.135, card: 0.25, per: 7 },
+    Species::Lime => Style { bark: BARK, bark_tint: Vec3::new(0.80, 0.82, 0.80), leaf: LEAF_APPLE, tint: Vec3::new(1.12, 1.10, 0.85), points: 1100, radius: Vec3::new(2.3, 2.9, 2.3), centre: 4.9, first: 1.9, reach: 1.25, droop: 0.0, up: 0.12, trunk: 0.21, card: 0.27, per: 7 },
 } }
 struct Node { p: Vec3, parent: usize, kids: Vec<usize>, r: f32 }
 
 pub fn grow(sp: Species, seed: u32) -> Tree {
-    let st = style(sp); let mut r = Rng::new(seed * 31 + sp as u32 * 977 + 3); let step = 0.15; let c = Vec3::Y * st.centre; let mut nodes: Vec<Node> = Vec::new();
+    let st = style(sp); let mut r = Rng::new(seed * 31 + sp as u32 * 977 + 3); let step = 0.13; let c = Vec3::Y * st.centre; let mut nodes: Vec<Node> = Vec::new();
     // Trunk with a slight lean and wobble, then the leader into the crown.
     let lean = Vec3::new(r.range(-0.05, 0.05), 0.0, r.range(-0.05, 0.05)); let mut p = Vec3::Y * -0.12; let mut dir = Vec3::Y; let leader = if sp == Species::Apple { st.first + 0.5 } else { st.centre + st.radius.y * 0.75 };
     while p.y < leader { let i = nodes.len(); nodes.push(Node { p, parent: i.max(1) - 1, kids: vec![], r: 0.0 }); dir = (dir + lean * 0.35 + Vec3::new(r.range(-0.07, 0.07), 0.05, r.range(-0.07, 0.07))).normalize(); p += dir * step; }
@@ -49,7 +49,8 @@ pub fn grow(sp: Species, seed: u32) -> Tree {
         let nd = &nodes[i]; if nd.r > 0.013 { continue; } let q = nd.p; let d = (q - c) / st.radius; let out = (d + Vec3::Y * 0.25).normalize_or(Vec3::Y); let along = (nd.p - nodes[nd.parent].p).normalize_or(Vec3::Y); let deep = d.length(); let ao = (0.30 + 0.70 * crate::rng::smooth(0.35, 1.0, deep)) * (0.72 + 0.28 * ((d.y + 1.0) * 0.5).clamp(0.0, 1.0));
         for k in 0..st.per + usize::from(nd.kids.is_empty()) {
             n += 1; let a = (n as f32) * 2.399 + r.range(-0.4, 0.4); let x = along.any_orthonormal_vector(); let y = along.cross(x); let up = (along * r.range(0.35, 0.9) + (x * a.cos() + y * a.sin()) * 0.75 + out * 0.45 + Vec3::Y * (0.05 + st.droop * 6.0)).normalize_or(Vec3::Y); let side = up.cross(out + Vec3::new(r.range(-0.5, 0.5), r.range(-0.5, 0.5), r.range(-0.5, 0.5))).normalize_or(x); let sz = st.card * r.range(0.72, 1.12); let nn = (out * 0.75 + up.cross(side).normalize_or(out) * up.cross(side).dot(out).signum() * 0.45 + Vec3::Y * 0.15).normalize(); let f = flex(q, 0.004); let cell = r.int(0, 3) as u32; let t = st.tint * r.range(0.85, 1.12);
-            leaf[0].card(q, up * sz, side * sz * 0.5, nn, st.leaf, cell, t, ao, f, r.range(0.05, 0.30)); if n % 4 == 0 { leaf[1].card(q, up * sz * 1.75, side * sz * 0.88, nn, st.leaf, cell, t, ao, f, 0.15); } if n % 22 == 0 { leaf[2].card(q - up * sz * 1.4, up * sz * 4.0, side * sz * 2.0, nn, st.leaf, cell, t, ao, f, 0.15); } let _ = k;
+            leaf[0].card(q, up * sz, side * sz * 0.5, nn, st.leaf, cell, t, ao, f, r.range(0.05, 0.30)); if n % 3 == 0 { leaf[1].flat_card(q, up * sz * 1.5, side * sz * 0.75, nn, st.leaf, cell, t, ao, f); }
+            if n % 13 == 0 { leaf[2].flat_card(q - up * sz * 0.8, up * sz * 2.7, side * sz * 1.35, nn, st.leaf, cell, t, ao, f); } let _ = k;
         }
     }
     Tree { bark: bark.map(Builder::build), leaf: leaf.map(Builder::build) }

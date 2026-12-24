@@ -159,9 +159,9 @@ def green(a, b, warm=.0):
     a, b = np.array(a), np.array(b)
     def f(r): t = r.random(); c = a * (1 - t) + b * t; return c * r.uniform(.82, 1.15) if r.random() > warm else np.array([.30, .20, .035]) * r.uniform(.7, 1.1)
     return f
-sheet('apple', 60, 5, .19, green([.050, .105, .022], [.095, .165, .035], .02), rough=.5)
-sheet('birch_leaf', 61, 6, .135, green([.085, .150, .022], [.145, .215, .036], .05), rough=.55)
-sheet('privet', 62, 7, .125, green([.036, .085, .022], [.075, .145, .030], .0), rough=.38)
+sheet('apple', 60, 7, .125, green([.050, .088, .026], [.095, .140, .040], .02), rough=.5)
+sheet('birch_leaf', 61, 8, .098, green([.080, .125, .030], [.130, .180, .045], .04), rough=.55)
+sheet('privet', 62, 7, .125, green([.038, .072, .026], [.075, .122, .036], .0), rough=.38)
 sheet('ivy', 63, 3, .25, green([.022, .058, .018], [.045, .095, .026], .0), rough=.36)
 
 # --- Small things on the ground: dead leaf, clover, daisy, dandelion ------------------------------

@@ -87,6 +87,13 @@ impl Builder {
         for t in row { let bend = out * (-curl * t * t * up.length()); for x in [-1.0f32, 1.0] { let n = (normal + side.normalize_or(Vec3::X) * x * 0.35 + up.normalize_or(Vec3::Y) * curl * t).normalize_or(Vec3::Y); self.vertex(V { p: base + up * t + side * x + bend, n, uv: Vec2::new(cx + if x < 0.0 { e } else { f }, cy + f - (f - e) * t) }, b, c); } }
         self.idx.extend([s, s + 1, s + 3, s, s + 3, s + 2, s + 2, s + 3, s + 5, s + 2, s + 5, s + 4]);
     }
+    /// Two triangles, for leaves seen from further away.
+    #[allow(clippy::too_many_arguments)]
+    pub fn flat_card(&mut self, base: Vec3, up: Vec3, side: Vec3, normal: Vec3, layer: u32, cell: u32, tint: Vec3, ao: f32, flex: f32) {
+        let (cx, cy) = ((cell % 2) as f32 * 0.5, (cell / 2) as f32 * 0.5); let (e, f) = (0.004, 0.496); let s = self.pos.len() as u32;
+        for t in [0.0f32, 1.0] { for x in [-1.0f32, 1.0] { let n = (normal + side.normalize_or(Vec3::X) * x * 0.35).normalize_or(Vec3::Y); self.vertex(V { p: base + up * t + side * x, n, uv: Vec2::new(cx + if x < 0.0 { e } else { f }, cy + f - (f - e) * t) }, Vec2::new(layer as f32, flex), tint.extend(ao)); } }
+        self.idx.extend([s, s + 1, s + 3, s, s + 3, s + 2]);
+    }
     pub fn build(mut self) -> Mesh {
         if self.pos.is_empty() { self.vertex(V { p: Vec3::ZERO, n: Vec3::Y, uv: Vec2::ZERO }, Vec2::ZERO, Vec4::ZERO); self.idx.extend([0; 3]); } // an empty mesh is not allowed
         let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);

@@ -121,10 +121,13 @@ pub fn house(it: &Item, prof: &Profile, near: bool) -> Mesh {
     let (pl, mut r) = Plan::new(it.seed, prof, near); let mut b = Builder::new(); let (w, h, d) = (it.w, it.h, it.d); let two = h > 4.0; let dx = w * 0.12; let q = Vec3::new; let base = -0.12;
     // Which windows go where. x runs left to right as seen from outside each wall.
     let lit = |r: &mut Rng| r.chance(0.6); let win = |c: f32, y: f32, ww: f32, hh: f32, r: &mut Rng| Opening { x0: c - ww * 0.5, x1: c + ww * 0.5, y0: y, y1: y + hh, what: Hole::Window, lit: lit(r) };
-    let dc = w * 0.5 + dx; let big = r.range(1.35, 1.65); let mut front = vec![Opening { x0: dc - 0.5, x1: dc + 0.5, y0: 0.05, y1: 2.12, what: Hole::Door, lit: true }]; let left = (dc - 0.95) * 0.5 + 0.1; front.push(win(left, 0.85, big, 1.2, &mut r)); if w - dc > 2.4 { front.push(win((dc + 0.8 + w - 0.55) * 0.5, 0.85, 0.95, 1.2, &mut r)); } if two { front.push(win(left, 3.35, big * 0.85, 1.15, &mut r)); front.push(win(dc, 3.35, 0.72, 1.15, &mut r)); if w - dc > 2.4 { front.push(win((dc + 0.8 + w - 0.55) * 0.5, 3.35, 0.95, 1.15, &mut r)); } }
+    let dc = w * 0.5 + dx; let big = r.range(1.35, 1.65); let mut front = vec![Opening { x0: dc - 0.5, x1: dc + 0.5, y0: 0.05, y1: 2.12, what: Hole::Door, lit: true }]; let left = (dc - 0.95) * 0.5 + 0.1; front.push(win(left, 0.85, big, 1.2, &mut r)); if w - dc > 2.4 { front.push(win((dc + 0.8 + w - 0.55) * 0.5, 0.85, 0.95, 1.2, &mut r)); }
+        if two { front.push(win(left, 3.35, big * 0.85, 1.15, &mut r)); front.push(win(dc, 3.35, 0.72, 1.15, &mut r)); if w - dc > 2.4 { front.push(win((dc + 0.8 + w - 0.55) * 0.5, 3.35, 0.95, 1.15, &mut r)); } }
     // Back wall, seen from the garden: its left is +x. The trellis takes the first 1.9 m, an extension the last 3.7 m.
-    let mut back = vec![Opening { x0: 2.5, x1: 3.4, y0: 0.05, y1: 2.08, what: Hole::BackDoor, lit: true }]; if w > 7.9 || two { back.push(win(w - 1.9, if two { 3.35 } else { 2.6 }, if two { 1.2 } else { 0.0 }, if two { 1.1 } else { 0.0 }, &mut r)); } if two { back.push(win(3.0, 3.35, 0.9, 1.1, &mut r)); } back.retain(|o| o.x1 - o.x0 > 0.1);
-    let mut side = vec![]; if r.chance(0.7) { side.push(win(d * 0.36, 1.05, 0.7, 1.0, &mut r)); } if two && r.chance(0.7) { side.push(win(d * 0.6, 3.45, 0.6, 0.95, &mut r)); }
+    let mut back = vec![Opening { x0: 2.5, x1: 3.4, y0: 0.05, y1: 2.08, what: Hole::BackDoor, lit: true }]; if w > 7.9 || two { back.push(win(w - 1.9, if two { 3.35 } else { 2.6 }, if two { 1.2 } else { 0.0 }, if two { 1.1 } else { 0.0 }, &mut r)); }
+        if two { back.push(win(3.0, 3.35, 0.9, 1.1, &mut r)); } back.retain(|o| o.x1 - o.x0 > 0.1);
+    let mut side = vec![]; if r.chance(0.7) { side.push(win(d * 0.36, 1.05, 0.7, 1.0, &mut r)); }
+        if two && r.chance(0.7) { side.push(win(d * 0.6, 3.45, 0.6, 0.95, &mut r)); }
     let walls = [(q(-w * 0.5, 0.0, d * 0.5), 0.0, w, front, 0.0), (q(w * 0.5, 0.0, d * 0.5), std::f32::consts::FRAC_PI_2, d, side.clone(), w), (q(w * 0.5, 0.0, -d * 0.5), std::f32::consts::PI, w, back, w + d), (q(-w * 0.5, 0.0, -d * 0.5), -std::f32::consts::FRAC_PI_2, d, side, 2.0 * w + d)];
     for (o, yaw, len, holes, u0) in walls {
         b.moved(o, yaw, |b| {

@@ -49,7 +49,7 @@ impl Material for SurfaceMaterial {
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, l: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
         layout(d, l)?;
         match key.bind_group_data {
-            Kind::Solid => {}
+            Kind::Solid => define(d, &["STANDARD_MATERIAL_CLEARCOAT"]),
             Kind::Bark => define(d, &["WINDY"]),
             Kind::Leaf => define(d, &["LEAF", "STANDARD_MATERIAL_DIFFUSE_TRANSMISSION", "STANDARD_MATERIAL_DIFFUSE_OR_SPECULAR_TRANSMISSION"]),
             Kind::Grass => define(d, &["GRASS", "STANDARD_MATERIAL_DIFFUSE_TRANSMISSION", "STANDARD_MATERIAL_DIFFUSE_OR_SPECULAR_TRANSMISSION"]),
