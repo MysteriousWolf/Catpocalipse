@@ -49,7 +49,7 @@ jobs:
           curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$v/$n.tar.gz" | tar xz -C "$RUNNER_TEMP"
           echo "WASM_BINDGEN=$RUNNER_TEMP/$n/wasm-bindgen" >> "$GITHUB_ENV"
       - run: sh crates/game/web/build.sh "$RUNNER_TEMP/site"
-      - run: cd "$RUNNER_TEMP/site" && ls -l && gzip -c game_bg.wasm | wc -c
+      - run: cd "$RUNNER_TEMP/site" && ls -l
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with: { path: '${{ runner.temp }}/site' }

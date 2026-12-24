@@ -57,7 +57,7 @@
 
   /** The game's code, counted while it arrives. */
   const fetched = async () => {
-    const answer = await fetch(new URL('./game_bg.wasm', import.meta.url));
+    const answer = await fetch(new URL('./game.pack?v=__VERSION__', import.meta.url));
     if (!answer.ok) throw new Error(`the game did not arrive (${answer.status})`);
     let have = 0;
     const count = new TransformStream({
@@ -72,7 +72,7 @@
         on.enqueue(part);
       },
     });
-    return new Response(answer.body.pipeThrough(count), { headers: { 'content-type': 'application/wasm' } });
+    return new Response(answer.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(count), { headers: { 'content-type': 'application/wasm' } });
   };
   const start = async () => {
     const card = await navigator.gpu?.requestAdapter();
@@ -90,7 +90,7 @@
       // Bevy leaves its start function by throwing this on purpose.
       if (!String(e.reason).includes('Using exceptions for control flow')) broke(e.reason);
     });
-    const { default: init } = await import('./game.js');
+    const { default: init } = await import('./game.js?v=__VERSION__');
     try {
       await init({ module_or_path: fetched() });
     } catch (e) {
