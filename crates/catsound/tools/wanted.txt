@@ -1,0 +1,17 @@
+# Good recordings on Wikimedia Commons whose own page names a licence we may use,
+# but which the server would not hand out yet (429, "too many requests").
+# To add one: download it, put it in sources.json, add lines to cuts.txt, run mksound.py.
+#
+# title | licence | author | what it is for
+Black and white cat growl and hiss 2.webm | CC BY 4.0 | Abujoy | a real cat growl
+Black and white cat growl and hiss.webm | CC BY 4.0 | Abujoy | a real cat growl
+Howling Husky Dog.webm | CC0 | Klaudya Teodora | dog howl
+Wind in forest (Gravity Sound).wav | CC BY 4.0 | Gravity Sound | wind
+Wave (Gravity Sound).wav | CC BY 4.0 | Gravity Sound | waves
+Walking on grass (Gravity Sound).wav | CC BY 4.0 | Gravity Sound | steps on grass
+Sandle on brick 2 (Gravity Sound).wav | CC BY 4.0 | Gravity Sound | more steps on hard ground
+
+# Fetched but not used, because nobody has listened yet and the picture of the
+# sound could not settle whether the loud parts are the dog or its handler:
+Viltspar hund med skank.oga | Public domain | Cali1008 | maybe barks of a big dog
+Dog.ogg | Public domain | see its page | maybe barks of a big dog

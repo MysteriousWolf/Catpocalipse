@@ -1,0 +1,22 @@
+[package]
+name = "catsound"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["embed"]
+# Puts the recordings into the program. Without it the game hands them to
+# `Bank::load` itself, for example after fetching them.
+embed = []
+
+[dependencies]
+# Ogg Vorbis decoder in safe Rust. Used once at start, never while playing.
+lewton = "0.10.2"
+
+[dev-dependencies]
+catmusic = { path = "../catmusic" }
+
+[[example]]
+name = "wasm_bench"
+crate-type = ["cdylib"]

@@ -1,0 +1,18 @@
+[package]
+name = "catsim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+# Same sin, cos, exp and atan2 on every platform. The standard library calls the system's, which differ.
+libm = "0.2"
+serde = { version = "1", features = ["derive"] }
+# Exact numbers, so that a save reads back as the very same state.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# The same simulation as a bare WebAssembly module, to compare its state hash with a native run.
+[[example]]
+name = "wasm_hash"
+crate-type = ["cdylib"]

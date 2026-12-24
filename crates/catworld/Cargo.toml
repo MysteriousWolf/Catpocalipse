@@ -1,0 +1,10 @@
+[package]
+name = "catworld"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy.workspace = true
+harness.workspace = true
+catsim.workspace = true

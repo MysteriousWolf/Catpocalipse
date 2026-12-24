@@ -1,0 +1,42 @@
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+default-run = "game"
+
+[features]
+default = ["fur", "town", "sounds"]
+# Real fur and the real town. Without them the game draws plain stand-ins.
+fur = ["dep:catfur"]
+town = ["dep:catworld"]
+# Voices, paws and weather. Without it there is only music.
+sounds = ["dep:catsound"]
+
+[dependencies]
+bevy.workspace = true
+bevy_gilrs = "0.20.1"
+harness.workspace = true
+catbody.workspace = true
+catsim.workspace = true
+catmusic = { path = "../catmusic" }
+catsound = { path = "../catsound", optional = true }
+catfur = { workspace = true, optional = true }
+catworld = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal = "0.17.3"
+tungstenite = "0.30"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+cpal = { version = "0.17.3", features = ["wasm-bindgen"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Storage", "WebSocket", "MessageEvent", "CloseEvent", "Navigator", "VisibilityState"] }
+
+# Bevy systems name everything they touch in their arguments.
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"

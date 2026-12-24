@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A small orange cat, a large town, and a serious matter of lunch. Free, in your browser.">
+<meta name="theme-color" content="#0c0b0d">
+<title>Catpocalypse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffb833' d='M4 3l8 6a14 14 0 0 1 8 0l8-6v15a12 11 0 0 1-24 0z'/%3E%3Cpath d='M9 16l5 2-4 2zm14 0l-5 2 4 2z'/%3E%3C/svg%3E">
+<style>
+  @font-face { font-family: Loud; src: url(./loud.ttf); font-display: swap; }
+  @font-face { font-family: Plain; src: url(./plain.ttf); font-display: swap; }
+  html, body { margin: 0; height: 100%; background: #0c0b0d; overflow: hidden; overscroll-behavior: none; }
+  #game { display: block; width: 100%; height: 100%; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
+  #note { position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; overflow: auto;
+    padding: max(2rem, 6vh) max(1.6rem, 6vw); color: #f5f0e4; font: 500 1.25rem/1.45 Plain, "Arial Narrow", system-ui, sans-serif;
+    background: radial-gradient(120% 90% at 85% 15%, #5a3a1a 0, #241a17 45%, #0c0b0d 80%); transition: opacity .5s; }
+  #note.gone { opacity: 0; pointer-events: none; }
+  #note[hidden] { display: none; }
+  h1 { margin: auto 0 0; font: 900 clamp(3rem, 13vw, 8.5rem)/.95 Loud, Impact, "Arial Narrow", sans-serif; text-transform: uppercase; }
+  h1 i { font-style: normal; color: #ffb833; }
+  #words { margin: .6rem 0 1.4rem; max-width: 34rem; }
+  #words a { color: #ffb833; }
+  #bar { height: 6px; max-width: 34rem; background: #fff2; }
+  #fill { height: 100%; width: 0; background: #ffb833; }
+  #much { margin-top: .5rem; color: #b9b2a4; font-size: 1.05rem; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+  .sorry #bar, .sorry #much { display: none; }
+</style>
+</head>
+<body>
+<main id="note">
+  <h1>Catp<i>o</i>calypse</h1>
+  <div id="words" role="status">Waking the cat. It does this at its own pace.</div>
+  <div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+  <div id="much"></div>
+  <noscript>This is a game, and it needs JavaScript. The cat is sorry. It is not.</noscript>
+</main>
+<canvas id="game" tabindex="0" aria-label="Catpocalypse, the game"></canvas>
+<script type="module">
+  const [note, words, bar, fill, much, game] = ['note', 'words', 'bar', 'fill', 'much', 'game'].map((id) => document.getElementById(id));
+  // Bytes of the unpacked game. The build writes it here, because a packed download does not say.
+  const WHOLE = Number('__BYTES__') || 0;
+  const LINES = [
+    'Waking the cat. It does this at its own pace.', 'Brushing every hair. There are many.', 'Hiding one fish. Well, badly.',
+    'Asking the dogs to stay calm. No luck.', 'Knocking things off shelves.', 'Moving the sunny spots to better places.',
+  ];
+  let line = 0;
+  const chat = setInterval(() => { words.textContent = LINES[++line % LINES.length]; }, 4000);
+  const sorry = (...parts) => {
+    clearInterval(chat);
+    note.hidden = false;
+    note.className = 'sorry';
+    words.replaceChildren(...parts);
+  };
+  const broke = (e) => { console.error(e); sorry('The cat fell off the shelf. Load the page again to pick it up. It says: ' + (e?.message ?? e)); };
+  game.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /** The game's code, counted while it arrives. */
+  const fetched = async () => {
+    const answer = await fetch(new URL('./game.pack?v=__VERSION__', import.meta.url));
+    if (!answer.ok) throw new Error(`the game did not arrive (${answer.status})`);
+    let have = 0;
+    const count = new TransformStream({
+      transform(part, on) {
+        have += part.byteLength;
+        if (WHOLE) {
+          const share = Math.min(100, Math.floor((have / WHOLE) * 100));
+          fill.style.width = `${share}%`;
+          bar.setAttribute('aria-valuenow', share);
+          much.textContent = share < 100 ? `${share}%` : 'Building the town. The picture may stand still for a moment.';
+        }
+        on.enqueue(part);
+      },
+    });
+    return new Response(answer.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(count), { headers: { 'content-type': 'application/wasm' } });
+  };
+  const start = async () => {
+    const card = await navigator.gpu?.requestAdapter();
+    if (!card) {
+      sorry(!window.isSecureContext
+        ? 'This page came over an unsafe connection, and there the browser hides the graphics card. Open it with https.'
+        : navigator.gpu
+          ? 'This browser knows WebGPU, but found no graphics card it wants to use. Check that hardware acceleration is on, or try another browser or device.'
+          : 'This browser has no WebGPU, and the cat refuses to be drawn without it. A current Chrome or Edge has it, and so does Safari from version 26. Firefox has it on some systems.');
+      return;
+    }
+    window.addEventListener('unhandledrejection', (e) => {
+      // The browser may refuse to catch the mouse. The next click asks again.
+      if (/pointer lock|exited the lock/i.test(String(e.reason))) return e.preventDefault();
+      // Bevy leaves its start function by throwing this on purpose.
+      if (!String(e.reason).includes('Using exceptions for control flow')) broke(e.reason);
+    });
+    const { default: init } = await import('./game.js?v=__VERSION__');
+    try {
+      await init({ module_or_path: fetched() });
+    } catch (e) {
+      if (!String(e).includes('Using exceptions for control flow')) throw e;
+    }
+    // The game says when its first picture is whole. Should it forget, the page does not wait for ever.
+    const root = document.documentElement;
+    const since = performance.now();
+    const look = () => {
+      if (note.className === 'sorry') return;
+      if (!root.dataset.ready && performance.now() - since < 60000) return void setTimeout(look, 100);
+      clearInterval(chat);
+      note.className = 'gone';
+      setTimeout(() => { if (note.className === 'gone') note.hidden = true; }, 600);
+      game.focus();
+    };
+    look();
+  };
+  start().catch(broke);
+</script>
+</body>
+</html>

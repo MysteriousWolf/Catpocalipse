@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+harness = { path = "crates/harness" }
+catbody = { path = "crates/catbody" }
+catsim = { path = "crates/catsim" }
+catfur = { path = "crates/catfur" }
+catworld = { path = "crates/catworld" }
+glam = "0.33.2"
+bevy = { version = "0.20.1", default-features = false }
+
+# Dependencies optimised even in dev builds, our own code quick to rebuild.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo" # wasm-bindgen reads the target_features section, which a full strip removes
