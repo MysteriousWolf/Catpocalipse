@@ -10,6 +10,7 @@ pub mod asset;
 pub mod bake;
 pub mod demo;
 pub mod dog;
+pub mod glamour;
 pub mod math;
 pub mod muscles;
 pub mod plan;
@@ -76,6 +77,8 @@ pub struct Signs {
     /// Leans on a neighbour: 1 to its left, -1 to its right. To sit closer, also move the cat
     /// sideways at up to 0.05 m/s; it shuffles its paws along.
     pub lean: f32,
+    /// A held pose for posters and title screens, instead of everything the animator does by itself. See the module `glamour`.
+    pub glam: Option<glamour::Glam>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Mode { #[default] Ground, Air, Climb, Down }

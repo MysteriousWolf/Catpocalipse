@@ -54,7 +54,7 @@ impl Take {
     }
 }
 /// A dog by name, or a number for a seed.
-pub fn dog(name: &str) -> DogShape { match name { "terrier" => DogShape::terrier(), "guard" => DogShape::guard(), "mongrel" => DogShape::mongrel(), n => DogShape::from_seed(n.parse().expect("terrier, mongrel, guard or a number")) } }
+pub fn dog(name: &str) -> DogShape { match name { "terrier" => DogShape::terrier(), "guard" => DogShape::guard(), "mongrel" => DogShape::mongrel(), "fox" => DogShape::fox(), n => DogShape::from_seed(n.parse().expect("terrier, mongrel, guard or a number")) } }
 pub fn new_rig(dog: Option<DogShape>, shape: Shape, seed: u32) -> CatRig { match dog { Some(d) => CatRig::new_dog(d, seed), None => { let mut r = CatRig::new(shape, seed); r.scale = shape.size(); r } } }
 
 pub fn floor(img: &mut Img, c: &Cam, rig: &CatRig, ground: &dyn Fn(f32, f32, f32) -> f32, wide: f32) {

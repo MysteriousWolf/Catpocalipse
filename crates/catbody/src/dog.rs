@@ -79,15 +79,16 @@ pub struct DogShape {
     pub leg: f32,
     /// Length of the muzzle: -1 short, 1 long.
     pub muzzle: f32,
-    /// Width of the skull, 0 average, 1 a broad, blocky head.
+    /// Width of the head, 0 average, 1 broad and blocky, -1 narrow. From there to -2 only the muzzle gets finer, and
+    /// the skull behind it wide again: the wedge of a fox.
     pub skull: f32,
-    /// Carriage of the ears at rest: 0 hanging, 0.5 half raised, 1 pricked.
+    /// Carriage of the ears at rest: 0 hanging, 0.5 half raised, 1 pricked, 1.2 bolt upright.
     pub ears: f32,
-    /// Size of the ears: -1 small, 1 large.
+    /// Size of the ears: -1 small, 1 large, 2 a fox's.
     pub ear_size: f32,
     /// Length of the tail: 0.25 a bob, 1 reaches the hock.
     pub tail: f32,
-    /// 0 carried in a gentle sabre curve, 1 curled over the back.
+    /// 0 carried in a gentle sabre curve, 1 curled over the back, -1 low and straight out behind like a fox's brush.
     pub curl: f32,
     /// Height at the withers relative to a medium dog of half a metre.
     pub height: f32,
@@ -100,6 +101,14 @@ impl DogShape {
     pub fn mongrel() -> Self { DogShape { age: 1.0, build: -0.10, leg: 0.10, muzzle: 0.15, skull: 0.0, ears: 0.92, ear_size: 0.10, tail: 1.0, curl: 0.75, height: 1.0 } }
     /// The one behind the fence.
     pub fn guard() -> Self { DogShape { age: 1.0, build: 0.75, leg: 0.05, muzzle: -0.35, skull: 0.9, ears: 0.05, ear_size: 0.0, tail: 0.95, curl: 0.05, height: 1.30 } }
+    /// Not a dog: a red fox, on the dog's skeleton, which differs from its own only in proportions. Light, on long thin
+    /// legs, with a fine wedge of a head and big ears. Animate it like a dog; `Act::Meow` is its short bark, and
+    /// the scene `mousing` in `demo::dogs` shows the pounce. The skin has no colours: bib, stockings and tail tip belong to the coat, which finds
+    /// them by the bones `radius`/`carpus`/`manus`/`tarsus`/`pes` (black), throat to breastbone (white) and the last fifth of
+    /// the tail (white). Slit pupils, like a cat's.
+    pub fn fox() -> Self { DogShape { age: 1.0, build: -0.9, leg: 0.12, muzzle: 0.0, skull: -1.9, ears: 1.15, ear_size: 1.8, tail: 1.1, curl: -1.0, height: 0.76 } }
+    /// True for shapes with the head of a fox.
+    pub fn is_fox(&self) -> bool { self.skull < -1.2 }
     /// A different dog for each seed: one of the three kinds, varied.
     pub fn from_seed(seed: u32) -> Self {
         let mut r = crate::math::Rng(seed.wrapping_mul(2654435761) | 1); r.f(); r.f();
@@ -115,12 +124,13 @@ impl DogShape {
     pub fn morph(&self, p: Vec3) -> Vec3 {
         let k = 0.24 * self.muzzle.clamp(-1.0, 1.0) - 0.30 * (1.0 - self.age.clamp(0.0, 1.0));
         let z = p.z - crate::plan::DOG.face.eye[0].z - 0.004;
-        if z > 0.0 && p.y > 0.25 { let e = z / (z + 0.008); let b = e * (0.16 * self.skull - 0.25 * k); let y = crate::plan::DOG.face.eye[0].y - 0.012; vec3(p.x * (1.0 + b), y + (p.y - y) * (1.0 + b), p.z + z * k * e) } else { p }
+        if z > 0.0 && p.y > 0.25 { let e = z / (z + 0.008); let b = e * (0.16 * self.skull.clamp(-2.0, 1.0) - 0.25 * k); let y = crate::plan::DOG.face.eye[0].y - 0.012; vec3(p.x * (1.0 + b), y + (p.y - y) * (1.0 + b), p.z + z * k * e) } else { p }
     }
     pub(crate) fn rest(&self) -> Rest {
         let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
         let k = 1.0 - self.age.clamp(0.0, 1.0); let b = self.build.clamp(-1.0, 1.0); let (fat, thin) = (b.max(0.0), (-b).max(0.0));
-        let (leg, wide, small) = (self.leg.clamp(-1.0, 1.0), self.skull.clamp(-1.0, 1.0), (1.0 - self.height).clamp(-0.4, 0.5));
+        let thin_leg = thin * 0.06 + (thin - 0.5).max(0.0) * 0.34;
+        let (leg, wide, small) = (self.leg.clamp(-1.0, 1.0), if self.skull < -1.0 { -2.0 - self.skull.max(-2.0) } else { self.skull.min(1.0) }, (1.0 - self.height).clamp(-0.4, 0.5));
         let bones = &crate::plan::DOG.bones;
         let head = 1.06 * (1.0 + 0.34 * small + 0.07 * wide.max(0.0)) * mix(1.0, 1.42, k);
         let factor = |i: usize| -> (f32, f32) {
@@ -130,14 +140,14 @@ impl DogShape {
                 _ if THORAX.contains(&i) => (mix(1.0, 0.86, k), 1.0 + fat * 0.17 - thin * 0.05),
                 _ if NECK.contains(&i) => (mix(1.0, 0.78, k) * (1.0 - fat * 0.05), mix(1.0, 1.05, k) * (1.0 + fat * 0.32 - thin * 0.10)),
                 SKULL | MANDIBLE => (head * (1.0 - 0.02 * wide), head * (1.0 + 0.15 * wide)),
-                30 | 31 => { let e = 1.0 + 0.34 * self.ear_size.clamp(-1.0, 1.0); (e, e * 0.5 + 0.5) }
+                30 | 31 => { let e = 1.0 + 0.34 * self.ear_size.clamp(-1.0, 2.0); (e, if e > 1.0 { e } else { e * 0.5 + 0.5 }) }
                 _ if TAIL.contains(&i) => { let u = (i - TAIL.start) as f32 / 19.0; (self.tail.clamp(0.2, 1.1) * mix(1.0, 0.75, k), (1.0 + fat * 0.12) * mix(1.0, 1.0 - 0.35 * u, k)) }
                 POUCH | 71 | 72 => (1.0, 1.0),
                 _ => {
                     let j = (i - LIMB0[0]) % 9;
                     let long = [0.25, 0.55, 1.0, 0.7, 0.0, 0.6, 1.0, 0.8, 0.0][j]; let young = [0.86, 0.76, 0.70, 0.74, 1.06, 0.78, 0.72, 0.74, 1.06][j];
                     let t = [0.96, 0.98, 1.10, 1.18, 1.22, 0.94, 1.02, 1.14, 1.22][j];
-                    ((1.0 + 0.32 * leg * long) * mix(1.0, young, k), mix(1.0, t, k) * (1.0 + fat * if j == 0 || j == 5 { 0.14 } else { 0.28 } - thin * 0.06) * if matches!(j, 4 | 8) { 1.0 + 0.06 * small } else { 1.0 })
+                    ((1.0 + 0.32 * leg * long) * mix(1.0, young, k), mix(1.0, t, k) * (1.0 + fat * if j == 0 || j == 5 { 0.14 } else { 0.28 } - if j == 0 || j == 5 { thin * 0.06 } else { thin_leg }) * if matches!(j, 4 | 8) { 1.0 + 0.06 * small } else { 1.0 })
                 }
             }
         };

@@ -2,7 +2,7 @@
 use catbody::{CatPose, CatRig, DogShape, DogSigns, Posture, anatomy::*, demo::{self, dogs::{SCENES, Scene}}, dog::LIPS};
 use glam::{Quat, Vec3};
 
-fn kinds() -> [(&'static str, DogShape); 4] { [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard()), ("puppy", DogShape { age: 0.5, ..DogShape::mongrel() })] }
+fn kinds() -> [(&'static str, DogShape); 5] { [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard()), ("fox", DogShape::fox()), ("puppy", DogShape { age: 0.5, ..DogShape::mongrel() })] }
 #[derive(Debug)]
 struct Stats { slip: f32, low: f32, joint: (f32, String, f32), tail: f32, head: (f32, f32), hips: [f32; 2], withers: [f32; 2], bone: f32, ang: [[f32; 2]; 6], reach: f32, flex: [f32; 2], nose: f32 }
 fn run(sc: &Scene, hz: f32, shape: DogShape) -> Option<Stats> {
@@ -43,7 +43,7 @@ fn table() {
 fn check(name: &str, shape: DogShape, sc: &Scene, hz: f32, wrong: &mut Vec<String>) {
     let Some(s) = run(sc, hz, shape) else { wrong.push(format!("{name} {} at {hz} Hz: not a number", sc.name)); return };
     let mut say = |what: &str, v: f32, max: f32| if v.is_nan() || v > max { wrong.push(format!("{name} {} at {hz} Hz: {what} {v:.1}, allowed {max:.1}", sc.name)) }; let young = shape.age < 0.9;
-    let fast = matches!(sc.name, "gallop" | "sprint" | "flee" | "steps" | "ramp" | "charge"); let down = matches!(sc.name, "bow" | "play" | "rear"); let voice = matches!(sc.name, "bark" | "charge" | "play" | "wait");
+    let fast = matches!(sc.name, "gallop" | "sprint" | "flee" | "steps" | "ramp" | "charge" | "mousing"); let down = matches!(sc.name, "bow" | "play" | "rear"); let voice = matches!(sc.name, "bark" | "charge" | "play" | "wait");
     // A step of 16 cm reaches a terrier to the elbow: it scrambles.
     let short = name == "terrier" && sc.name == "steps";
     say("paw slip", s.slip, if short { 10.0 } else if fast || young { 8.0 } else if sc.name == "trot" { 7.0 } else { 6.0 }); say("paw joint sinks", 10.0 - s.low, if young { 6.0 } else if down { 3.5 } else { 2.5 }); say("bone stretch", s.bone, 3.0);
@@ -53,7 +53,7 @@ fn check(name: &str, shape: DogShape, sc: &Scene, hz: f32, wrong: &mut Vec<Strin
 }
 #[test]
 fn dogs_move_within_limits() {
-    let mut wrong = vec![]; for (n, d) in kinds() { for hz in [60.0, 90.0, 144.0] { for sc in SCENES { if n == "puppy" && (sc.name == "steps" || hz > 60.0) { continue; } check(n, d, sc, hz, &mut wrong); } } }
+    let mut wrong = vec![]; for (n, d) in kinds() { for hz in [60.0, 90.0, 144.0] { for sc in SCENES { if n == "puppy" && (sc.name == "steps" || hz > 60.0) || sc.name == "mousing" && n != "fox" { continue; } check(n, d, sc, hz, &mut wrong); } } }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 /// Slow and uneven frames, any dog: finite, bounded, on the ground.

@@ -4,6 +4,7 @@ use crate::{Act, CatPose, Mode, Posture, Signs};
 use glam::vec3;
 
 pub mod dogs;
+pub mod glamour;
 
 #[derive(Clone, Copy)]
 pub struct Scene {
@@ -128,4 +129,4 @@ pub fn friend(name: &str) -> Option<fn(f32) -> CatPose> {
         _ => None,
     }
 }
-pub fn scene(name: &str) -> Option<&'static Scene> { SCENES.iter().find(|s| s.name == name) }
+pub fn scene(name: &str) -> Option<&'static Scene> { SCENES.iter().chain(glamour::SCENES).find(|s| s.name == name) }

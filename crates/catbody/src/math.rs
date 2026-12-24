@@ -15,7 +15,7 @@ pub fn rz(a: f32) -> Quat { Quat::from_rotation_z(a) }
 pub fn turn(from: Vec3, to: Vec3) -> Quat { Quat::from_rotation_arc(from.normalize_or(Vec3::Z), to.normalize_or(Vec3::Z)) }
 
 /// Damped spring towards a moving goal, solved implicitly so that no step size can blow it up.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Spring { pub x: f32, pub v: f32 }
 impl Spring {
     /// `f` in Hz, `z` damping ratio (1 = no overshoot), `push` an extra acceleration.

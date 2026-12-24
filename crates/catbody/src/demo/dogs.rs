@@ -34,9 +34,19 @@ fn afraid(t: f32) -> (CatPose, DogSigns) {
     let k = on(t, 1.0, 4.6);
     (still(|p| { p.fear = k; p.look = (t < 1.6 || t > 4.8).then_some(vec3(0.0, 0.5, 1.5)); p.signs.away = 0.55 * on(t, 1.6, 4.8); p.signs.blink = 0.35 * on(t, 2.0, 4.6); }), DogSigns { whine: on(t, 2.4, 4.4), ..Z })
 }
+/// A fox hears a mouse under the snow: sniffs, listens stock-still with its ears on the spot, leaps high and comes down on it with
+/// forepaws and nose together.
+fn mousing(t: f32) -> (CatPose, DogSigns) {
+    let (jump, g, vy, vz) = (3.2, 9.8f32, 3.1, 1.75); let (air, w) = (2.0 * vy / g, t - 3.2); let prey = vec3(0.0, 0.0, vz * air + 0.22);
+    let base = CatPose { look: Some(prey), ..still(|_| {}) };
+    if w < 0.0 { return (CatPose { look: (t > 1.3).then_some(prey), crouch: 0.75 * smooth((t - 2.3) / 0.5), charge: smooth((t - 2.6) / 0.5), signs: crate::Signs { hold: on(t, 1.4, jump), ..Default::default() }, ..base }, DogSigns { sniff: on(t, 0.1, 1.2), ..Z }); }
+    if w < air { return (CatPose { mode: crate::Mode::Air, pos: vec3(0.0, vy * w - 0.5 * g * w * w, vz * w), vel: vec3(0.0, vy - g * w, vz), ..base }, Z); }
+    let p = CatPose { pos: vec3(0.0, 0.0, vz * air), crouch: 0.6 * sat(1.0 - (w - air) * 1.5), look: None, ..still(|_| {}) }; (act(t, Act::Bite, jump + air + 0.05, 0.4, p), DogSigns { sniff: on(t, jump + air + 0.35, 6.5), ..Z })
+}
 fn step_at(z: f32) -> f32 { let k = ((z - 0.8) / 0.34).floor(); (k + 1.0).clamp(0.0, 4.0) * 0.16 }
 
 pub const SCENES: &[Scene] = &[
+    Scene { name: "mousing", warm: 0.1, dur: 5.4, pose: mousing, ground: flat },
     Scene { name: "stand", warm: 1.0, dur: 2.0, pose: |_| plain(still(|_| {})), ground: flat },
     Scene { name: "walk", warm: 2.0, dur: 0.95, pose: |t| plain(go(t, 1.0)), ground: flat },
     Scene { name: "trot", warm: 2.0, dur: 0.56, pose: |t| plain(go(t, 2.5)), ground: flat },

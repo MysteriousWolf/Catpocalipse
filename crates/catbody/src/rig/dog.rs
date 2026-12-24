@@ -51,12 +51,13 @@ impl CatRig {
     }
     /// Lift of the root, curl of the two parts, sideways wrap, and the slow swing of a tail at rest.
     pub(super) fn dog_tail(&self, sit: f32, loaf: f32, sleep: f32) -> (f32, [f32; 2], f32, (f32, f32)) {
-        let d = &self.d.s; let shape = self.dog_shape.unwrap_or_default(); let c = sat(shape.curl);
+        let d = &self.d.s; let shape = self.dog_shape.unwrap_or_default(); let (c, brush) = (sat(shape.curl), sat(-shape.curl));
         let mv = sat(self.speed / 0.6); let (gal, down) = (self.gallop, sat(self.down.x)); let trot = self.trot * (1.0 - gal);
         // Joint by joint the same curl looks tighter on a shorter tail.
         let round = 0.27 * c * c + 0.03;
         let mut root = mix(mix(-0.72, -0.40, mv), 0.95, smooth(c)); let mut curl = [round, round];
         let to = |x: &mut f32, c: &mut [f32; 2], w: f32, r: f32, k: f32| { let w = sat(w); *x = mix(*x, r, w); for c in c { *c = mix(*c, k, w); } };
+        to(&mut root, &mut curl, brush, mix(-0.62, -0.30, mv), 0.055);
         to(&mut root, &mut curl, trot, mix(-0.12, 1.0, c), mix(0.03, round, c));
         to(&mut root, &mut curl, gal, mix(0.05, 0.5, c), mix(0.01, 0.10, c));
         to(&mut root, &mut curl, d.wag * 0.8, mix(0.25, 0.95, c), mix(0.02, round, c));
@@ -72,7 +73,7 @@ impl CatRig {
     }
     /// Ears: one bone each, modelled standing out sideways and turned up or down from there.
     pub(super) fn dog_ears(&mut self, s: &CatPose, h: f32) {
-        let d = self.d.s; let shape = self.dog_shape.unwrap_or_default(); let up = sat(shape.ears);
+        let d = self.d.s; let shape = self.dog_shape.unwrap_or_default(); let up = shape.ears.clamp(0.0, 1.2);
         let y = self.pos.y / self.scale + self.p[SKULL].y; let v = damp(self.d.head.1, ((y - self.d.head.0) / h).clamp(-6.0, 6.0), 40.0, h);
         let acc = ((v - self.d.head.1) / h).clamp(-40.0, 40.0); self.d.head = (y, v);
         let back = sat((d.cower).max(d.whine * 0.7).max(d.bow * 0.15).max(self.gallop * 0.75).max(self.sg.ears_back).max(if s.act == Act::Hit { 1.0 } else { 0.0 }));

@@ -150,7 +150,7 @@ fn signs_layer_on_every_posture() {
     use catbody::{Posture, Signs};
     let z = Signs::default();
     let signs: [(&str, Signs); 13] = [("knead", Signs { knead: 1.0, ..z }), ("blink", Signs { blink: 1.0, ..z }), ("whiskers", Signs { whiskers: 1.0, ..z }), ("twitch", Signs { twitch: 1.0, ..z }), ("ear_flick", Signs { ear_flick: [1.0; 2], ..z }), ("ears_back", Signs { ears_back: 1.0, ..z }), ("away", Signs { away: -1.0, ..z }), ("floor", Signs { floor: 1.0, ..z }), ("hold", Signs { hold: 1.0, ..z }), ("bump", Signs { bump: 1.0, ..z }), ("lick", Signs { lick: 1.0, ..z }), ("lean", Signs { lean: 1.0, ..z }),
-        ("all", Signs { knead: 1.0, blink: 0.4, whiskers: 1.0, twitch: 1.0, ear_flick: [1.0; 2], ears_back: 0.5, away: 1.0, floor: 0.5, hold: 1.0, bump: 0.5, lick: 0.5, lean: 1.0 })];
+        ("all", Signs { knead: 1.0, blink: 0.4, whiskers: 1.0, twitch: 1.0, ear_flick: [1.0; 2], ears_back: 0.5, away: 1.0, floor: 0.5, hold: 1.0, bump: 0.5, lick: 0.5, lean: 1.0, glam: None })];
     for posture in [Posture::Stand, Posture::Sit, Posture::Loaf, Posture::Sleep] { for (name, on) in signs {
         let (mut a, mut b) = (CatRig::new(Shape::default(), 7), CatRig::new(Shape::default(), 7)); let mut old: Vec<Quat> = vec![]; let (mut most, mut after) = (0.0f32, 0.0f32);
         for k in 0..900 {

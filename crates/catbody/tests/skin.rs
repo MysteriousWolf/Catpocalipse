@@ -67,7 +67,7 @@ fn folds(dog: Option<DogShape>) -> Vec<(&'static str, f32, Vec<(f32, String)>, f
 fn relaxed() -> Vec<(String, CatRig)> {
     let mut v: Vec<(String, CatRig)> = vec![];
     for age in [0.0, 0.3, 0.6, 1.0] { for build in [-1.0, 0.0, 1.0] { v.push((format!("cat, age {age}, build {build}"), CatRig::new(Shape { age, build }, 7))); } }
-    for (n, d) in [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard())] { for age in [0.0, 0.5, 1.0] { v.push((format!("{n}, age {age}"), CatRig::new_dog(DogShape { age, ..d }, 7))); } }
+    for (n, d) in [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard()), ("fox", DogShape::fox())] { for age in [0.0, 0.5, 1.0] { v.push((format!("{n}, age {age}"), CatRig::new_dog(DogShape { age, ..d }, 7))); } }
     for s in 0..12 { v.push((format!("dog from seed {s}"), CatRig::new_dog(DogShape::from_seed(s), 7))); }
     for (_, r) in &mut v { for _ in 0..90 { r.update(&Default::default(), 1.0 / 60.0, &|_, _, _| 0.0); } }
     v
@@ -84,7 +84,7 @@ fn after(rig: &mut CatRig, pose: catbody::CatPose, signs: catbody::DogSigns) -> 
 fn teeth_show_only_when_meant() {
     let mut wrong = vec![];
     for (n, r) in relaxed() { let a = animal(&r, 0); let s = teeth_seen(&r, &a); if s > 0.0 { wrong.push(format!("{n}: {s:.1} % of the teeth show in a relaxed mouth")); } }
-    for (n, d) in [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard()), ("puppy", DogShape { age: 0.5, ..DogShape::mongrel() })] {
+    for (n, d) in [("terrier", DogShape::terrier()), ("mongrel", DogShape::mongrel()), ("guard", DogShape::guard()), ("fox", DogShape::fox()), ("puppy", DogShape { age: 0.5, ..DogShape::mongrel() })] {
         let s = after(&mut CatRig::new_dog(d, 7), Default::default(), catbody::DogSigns { growl: 1.0, ..Default::default() }); println!("{n} growling: {s:.0} %"); if s < 25.0 { wrong.push(format!("{n} growls with only {s:.0} % of the teeth bare")); }
     }
     for age in [0.0, 1.0] { let s = after(&mut CatRig::new(Shape { age, build: 0.0 }, 7), catbody::CatPose { act: catbody::Act::Hiss, act_t: 0.5, ..Default::default() }, Default::default()); println!("cat of age {age} hissing: {s:.0} %"); if s < 15.0 { wrong.push(format!("a cat of age {age} hisses with only {s:.0} % of the teeth bare")); } }

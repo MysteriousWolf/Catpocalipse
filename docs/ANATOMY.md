@@ -115,9 +115,41 @@ According to PubMed. "Full text" or "abstract" says how much was read.
 
 ### Checked by tests
 
-`tests/dogs.rs` plays 31 scenes with the three dogs at 60, 90 and 144 frames a second and with a puppy at 60, and nine mixed dogs at 15, 24 and 30. A standing paw slips at most 7 mm in the trot, 8 mm in fast scenes and 6 mm otherwise, in body millimetres (a dog 0.5 m tall is 1.74 times that). The limits are looser than the cat's for dropping into a play bow, for puppies, and for the terrier on 16 cm stairs, which reach to its elbow. Every signal is played on every posture and must show, stay smooth and wear off.
+`tests/dogs.rs` plays 31 scenes with the three dogs and the fox (and the fox's pounce) at 60, 90 and 144 frames a second and with a puppy at 60, and nine mixed dogs at 15, 24 and 30. A standing paw slips at most 7 mm in the trot, 8 mm in fast scenes and 6 mm otherwise, in body millimetres (a dog 0.5 m tall is 1.74 times that). The limits are looser than the cat's for dropping into a play bow, for puppies, and for the terrier on 16 cm stairs, which reach to its elbow. Every signal is played on every posture and must show, stay smooth and wear off.
 
 **Not tested:** whether it matches filmed dogs. That was judged by eye from film strips.
+
+## The fox
+
+`DogShape::fox()` is a red fox made from the dog's mesh: narrow muzzle, wide skull, big upright ears, thin legs, and a tail carried low and straight. It stands about 0.38 m at the shoulder blade. It moves with the dog's animator, so its trot is a light dog's trot. A separate `fox.bin` was not needed. Colours, the bushy tail and the slit pupils belong to the coat in `catfur`.
+
+According to PubMed (abstracts read):
+
+- Foxes hunting small animals jump high and come down on the prey from above, after standing very still and listening. Červený et al. 2011, [10.1098/rsbl.2010.1145](https://doi.org/10.1098/rsbl.2010.1145)
+- They dive into snow at 2 to 4 m/s, and a narrow snout lowers the force. The scene `mousing` lands at 3.1 m/s downwards. Yuk et al. 2024, [10.1073/pnas.2321179121](https://doi.org/10.1073/pnas.2321179121)
+
+**Estimated:** every proportion of the fox, its weight (about 6 kg is assumed and not used in the movement), and the timing of the pounce.
+
+## Held poses
+
+`crates/catbody/src/glamour.rs` describes nine poses for title screens and how to use them; `src/rig/glamour.rs` solves them. They are jokes on film posters, set by eye, with no source behind them.
+
+- Limbs are solved from where the paws are, so a paw stays on its ball, kerb or bonnet for every size of animal.
+- If the forelegs do not reach the ground, the chest comes down.
+- The trunk rests on its lowest vertebra with an estimated depth of body below it. A soft belly is held above the surface.
+- Between two poses the numbers are blended and the limbs solved again. No joint turns faster than 13 rad/s.
+
+`tests/glamour.rs` holds every pose for nine seconds with eight animals (four cats, three dogs, the fox) on flat, arched and hollow ground and mirrored. It checks:
+
+| What | Limit |
+|---|---|
+| Skin below the surface | 15 mm, mostly soft belly; the ordinary sit presses in 11 mm |
+| Standing paws off the surface | 7 mm |
+| Joint angles in degrees | shoulder 28 to 165, elbow 22 to 168, wrist from 25, hip 28 to 165, knee 20 to 165, ankle 28 to 170 |
+| Neck, back, two neighbouring vertebrae | 115, 75 and 16 degrees |
+| Skin drawn out to three times its length, skin inside out | 120 and 150 square centimetres |
+
+The skin limits are loose: they catch a broken pose, not a fold. The ordinary sit of a cat has 43 and 59 square centimetres of such skin, and most poses stay near that. **All these limits are estimates.** Two studies measured the range of joints in [cats](https://doi.org/10.1186/1746-6148-8-10) and [Labradors](https://doi.org/10.2460/ajvr.2002.63.979), but only their abstracts were read and those give no angles.
 
 ## Looking at it
 

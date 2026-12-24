@@ -14,6 +14,7 @@ use glam::{Affine3A, Mat3, Mat3A, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 mod dog;
+mod glamour;
 
 const G: f32 = 9.81;
 /// Longest step of the inner simulation.
@@ -66,7 +67,7 @@ pub struct CatRig {
     pub plan: &'static Plan,
     /// A dog's signals. Set them before `update`; a cat ignores them.
     pub dog: DogSigns,
-    dog_shape: Option<DogShape>, d: dog::State,
+    dog_shape: Option<DogShape>, d: dog::State, gl: glamour::State,
     pub rest: Rest,
     shape: Shape,
     /// Body size: 1 is an average adult.
@@ -99,7 +100,7 @@ pub struct CatRig {
     air_time: f32,
     // Head.
     head_yaw: Spring, head_pitch: Spring, head_roll: Spring, neck: Spring, head_y: Spring, neck_bend: f32, jaw: f32, jaw_shut: f32, ears: [Spring; 2], ear_turn: [f32; 2], gaze: Vec3, eyes: Vec2, blink: f32, flat: f32,
-    act_w: f32, act_was: Act,
+    act_w: f32, act_was: Act, fresh: bool,
     /// `Signs`, eased.
     sg: Signs, sg_blink: Spring, tread: f32, breath: f32, sigh: f32, flick: [f32; 2], burst: f32, shake: [f32; 2],
     // Physical parts, in world space.
@@ -121,7 +122,7 @@ impl CatRig {
         let s = |x: f32| Spring { x, v: 0.0 };
         let mut rng = Rng(seed.wrapping_mul(2654435761) | 1); rng.f(); rng.f();
         CatRig {
-            plan, dog: DogSigns::default(), dog_shape, d: Default::default(), shape, scale: 1.0, p: rest.head.clone(), q: vec![Quat::IDENTITY; BONE_COUNT], pos: Vec3::ZERO, rot: Quat::IDENTITY,
+            plan, dog: DogSigns::default(), dog_shape, d: Default::default(), gl: Default::default(), shape, scale: 1.0, p: rest.head.clone(), q: vec![Quat::IDENTITY; BONE_COUNT], pos: Vec3::ZERO, rot: Quat::IDENTITY,
             frame: CatFrame { joints: vec![Affine3A::IDENTITY; BONE_COUNT], muscles: vec![0.0; plan.muscles.len()], lids: [1.0; 2], pupil: 0.3, ..Default::default() },
             footfalls: Vec::new(), local: vec![Quat::IDENTITY; BONE_COUNT], legs: Default::default(), last: None, time: rng.f() * 100.0,
             yaw: s(0.0), vel: Vec3::ZERO, acc: Vec3::ZERO, speed: 0.0, yaw_rate: 0.0,
@@ -130,7 +131,7 @@ impl CatRig {
             pitch: 0.0, tuck_pelvis: s(0.0), flex: s(0.0), bend: s(0.0), sway: s(0.0), roll_h: s(0.0), roll_f: s(0.0), yaw_h: s(0.0), yaw_f: s(0.0), blade: [s(0.0); 2], mid: [0.0; 4],
             crouch: s(0.0), sit: s(0.0), loaf: s(0.0), sleep: s(0.0), tuck: [s(0.0); 2], climb: s(0.0), down: s(0.0), air: 0.0, arch: s(0.0), narrow: 0.0, charge: s(0.0), brace: 0.0, fall: 0.0, tail_floor: 0.0, terrain: [0.0; 2], air_time: 0.0,
             head_yaw: s(0.0), head_pitch: s(0.0), head_roll: s(0.0), neck: s(0.6), head_y: s(rest.head[SKULL].y), neck_bend: 0.0, jaw: 0.0, jaw_shut: plan.face.jaw_open, ears: [s(0.0); 2], ear_turn: [0.0; 2], gaze: Vec3::ZERO, eyes: Vec2::ZERO, blink: 1.0 + rng.f() * 4.0, flat: 0.0,
-            act_w: 0.0, act_was: Act::None, sg: Signs::default(), sg_blink: s(0.0), tread: 0.0, breath: 0.0, sigh: 0.0, flick: [0.3, 0.6], burst: 0.0, shake: [0.0; 2], tail: vec![[Spring::default(); 2]; CAUDAL], tail_aim: vec![Vec2::ZERO; CAUDAL], tail_q: vec![Quat::IDENTITY; CAUDAL], tail_base: Default::default(), soft: Default::default(), soft_at: Default::default(), mus: vec![Spring::default(); plan.muscles.len()], mus_at: Default::default(),
+            act_w: 0.0, act_was: Act::None, fresh: true, sg: Signs::default(), sg_blink: s(0.0), tread: 0.0, breath: 0.0, sigh: 0.0, flick: [0.3, 0.6], burst: 0.0, shake: [0.0; 2], tail: vec![[Spring::default(); 2]; CAUDAL], tail_aim: vec![Vec2::ZERO; CAUDAL], tail_q: vec![Quat::IDENTITY; CAUDAL], tail_base: Default::default(), soft: Default::default(), soft_at: Default::default(), mus: vec![Spring::default(); plan.muscles.len()], mus_at: Default::default(),
             rng, rest,
         }
     }
@@ -200,7 +201,7 @@ impl CatRig {
     fn local(&self, w: Vec3) -> Vec3 { self.rot.inverse() * (w - self.pos) / self.scale }
 
     fn step(&mut self, s: &CatPose, h: f32, ground: &dyn Fn(f32, f32, f32) -> f32) {
-        self.time += h;
+        self.glam_restore(); self.time += h;
         let (t, sc) = (self.time, self.scale);
         let (gnd, airborne, climbing, downed) = (s.mode == Mode::Ground, s.mode == Mode::Air, s.mode == Mode::Climb, s.mode == Mode::Down);
         // ---------- body frame ----------
@@ -547,7 +548,8 @@ impl CatRig {
         for i in 0..4 { self.limb(i, s, h, r_f, r_h, downed || self.down.x > 0.4, sleep * hb.curl_up, act(Act::SwipeL), act(Act::SwipeR), act(Act::Groom) * sit); }
         self.head(s, h, still, up_w);
         self.tail(s, h, arch, sit, loaf, sleep, climb);
-        self.flesh(s, h, breathe, sleep);
+        let first = std::mem::take(&mut self.fresh); self.glam(s, h, first, ground);
+        self.flesh(s, h, breathe, sleep); self.glam_belly(ground);
         let claws = matches!(s.act, Act::SwipeL | Act::SwipeR | Act::Mark) || climbing;
         if self.is_dog() { self.frame.claws = 1.0; } else { self.frame.claws = damp(self.frame.claws, (claws as u8 as f32).max(sat(knead) * 0.55), 18.0, h); }
         self.frame.hackles = damp(self.frame.hackles, if self.is_dog() { sat(dg.growl * 0.9) } else { sat((s.anger * 0.75).max(s.fear)) }, 4.0, h);
