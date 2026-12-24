@@ -125,7 +125,9 @@ fn light_surface(s: Surf) -> vec3<f32> {
     li.layers[LAYER_BASE].perceptual_roughness = rough; li.layers[LAYER_BASE].roughness = rough * rough;
 @if(ENVIRONMENT_MAP) {
     let e = environment_map::environment_map_light(&li, &ranges, false);
-    o += e.diffuse * occ + e.specular * occ * occ;
+    // A coat is far too rough to mirror a blue sky: what comes back is mostly plain brightness.
+    let sheen = mix(e.specular, vec3(dot(e.specular, vec3(0.2126, 0.7152, 0.0722))), 0.75 * s.fur);
+    o += e.diffuse * occ + sheen * occ * occ;
 }
     o += pbr_ambient::ambient_light(vec4(s.P, 1.0), s.N, s.V, nv, s.albedo, vec3(0.03 * s.spec), rough, vec3(occ));
     o += s.through * vb::lights.ambient_color.rgb * 0.3;

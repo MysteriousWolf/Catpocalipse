@@ -52,14 +52,14 @@ impl Coat {
         let (mut base, mut stripe, mut band) = match (orange, agouti, dilute, choc) {
             (true, _, true, _) => (0xcfae8c, 0xb58b62, 0xe6d3ba),
             (true, _, _, _) => (0xc07a3a, 0x8f4a18, 0xe0ac70),
-            (_, true, true, _) => (0x8c8a88, 0x55575c, 0xb9b2a6),
+            (_, true, true, _) => (0x8c8a88, 0x585553, 0xb9b2a6),
             (_, true, _, true) => (0x86654a, 0x46301f, 0xb79a78),
             (_, true, _, _) => (0x6b5641, 0x1a1410, 0xb0936c),
-            (_, _, true, _) => (0x565a63, 0x4b4f58, 0x6d727c),
+            (_, _, true, _) => (0x5e5b5a, 0x524f4f, 0x777370),
             (_, _, _, true) => (0x3b271c, 0x2e1e15, 0x4e3527),
             _ => (0x171515, 0x0e0d0d, 0x282423),
         };
-        if point { (base, stripe, band) = (0xcbb9a0, if dilute { 0x6a6a72 } else { 0x35271f }, 0xe0d4c0); }
+        if point { (base, stripe, band) = (0xcbb9a0, if dilute { 0x6c6968 } else { 0x35271f }, 0xe0d4c0); }
         let length = if r.f() < 0.16 { 1.55 + r.f() * 0.3 } else { 0.9 + r.f() * 0.25 };
         let eyes = [0x84874f, 0x9a773a, 0x7a8a64, 0xa06c36, 0x8d8852];
         let eye = eyes[(r.f() * 5.0) as usize % 5];
@@ -105,7 +105,7 @@ impl Coat {
             "black" => Self { base: c(0x171515), stripe: c(0x0e0d0d), band: c(0x282423), tabby: 0.1, white: 0.0, nose: c(0x2a2322), iris: c(0x9a773a), ..t },
             "tuxedo" => Self { white: 0.62, iris: c(0x84874f), nose: c(0xc98078), pad: c(0xb87870), ..Self::named("black")? },
             "white" => Self { white: 1.6, nose: c(0xc98078), pad: c(0xb87870), iris: c(0x7d9dbd), ..t },
-            "grey" => Self { base: c(0x565a63), stripe: c(0x4b4f58), band: c(0x6d727c), tabby: 0.1, white: 0.0, nose: c(0x4a4448), iris: c(0xa06c36), ..t },
+            "grey" => Self { base: c(0x5e5b5a), stripe: c(0x524f4f), band: c(0x777370), tabby: 0.1, white: 0.0, nose: c(0x4a4448), iris: c(0xa06c36), ..t },
             "tortie" => Self { tortie: true, white: 0.0, ..Self::named("black")? },
             "calico" => Self { tortie: true, white: 0.7, nose: c(0xc98078), ..Self::named("black")? },
             "point" => Self { base: c(0xcbb9a0), stripe: c(0x35271f), band: c(0xe0d4c0), tabby: 0.0, point: true, white: 0.0, nose: c(0x3a2a26), iris: c(0x6c8bb4), ..t },
