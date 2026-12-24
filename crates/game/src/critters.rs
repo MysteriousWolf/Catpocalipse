@@ -2,7 +2,7 @@
 
 use crate::camera::Eye;
 use crate::client::Client;
-use crate::hud::rgb;
+use crate::style::rgb;
 use crate::scenery::CarModels;
 use crate::settings::Settings;
 use bevy::platform::collections::HashMap;

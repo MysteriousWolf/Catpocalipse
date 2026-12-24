@@ -35,7 +35,7 @@ impl FromWorld for Wardrobe {
         let ball = world.resource_mut::<Assets<Mesh>>().add(Sphere::new(1.0).mesh().uv(16, 10));
         let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
         let mut paint = |c: u32, rough: f32, shine: f32| {
-            materials.add(StandardMaterial { base_color: crate::hud::rgb(c), perceptual_roughness: rough, reflectance: shine, ..default() })
+            materials.add(StandardMaterial { base_color: crate::style::rgb(c), perceptual_roughness: rough, reflectance: shine, ..default() })
         };
         Self {
             dog: Pack::from_bytes(DOG).expect("the baked dog"),
@@ -81,7 +81,7 @@ fn dog_coat(seed: u32, p: Vec3, n: Vec3) -> Vec3 {
 }
 fn cat_coat(seed: u32, p: Vec3) -> Vec3 {
     let c = [0x8a_6a48, 0xc9_762f, 0x2a_2624, 0x8b_8f96, 0xe6_e0d4, 0x5d_4a3a, 0xb9_9b74][seed as usize % 7];
-    let c = crate::hud::rgb(c).to_linear().to_vec3();
+    let c = crate::style::rgb(c).to_linear().to_vec3();
     c * (0.8 + 0.35 * ((p.z * 120.0).sin() * 0.5 + 0.5))
 }
 

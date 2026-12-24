@@ -135,7 +135,9 @@ fn light_surface(s: Surf) -> vec3<f32> {
 }
 
 /// Fog, tone mapping and dithering, as for any other Bevy surface.
-fn finish(c: vec3<f32>, alpha: f32, P: vec3<f32>, frag: vec4<f32>) -> vec4<f32> {
+fn finish(raw: vec3<f32>, alpha: f32, P: vec3<f32>, frag: vec4<f32>) -> vec4<f32> {
+    // A hair without a direction has no number for a colour, and bloom or a blurred lens would spread that into a black square.
+    let c = select(vec3(0.0), min(raw, vec3(120.0)), raw.r + raw.g + raw.b >= 0.0);
     var i = pbr_types::pbr_input_new();
     i.material.flags |= pbr_types::STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
     i.world_position = vec4(P, 1.0); i.frag_coord = frag;

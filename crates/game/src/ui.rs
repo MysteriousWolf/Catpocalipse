@@ -1,53 +1,17 @@
 //! Building blocks for everything drawn flat on the screen, and one way to press it: mouse, fingers,
 //! keys and gamepad all end up as [`Pressed`].
 
+use crate::client::Stage;
+use crate::icons::{Icon, Icons};
+use crate::minimap::Filter;
 use crate::settings::{Line, Settings};
+use crate::style::*;
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, UiGlobalTransform};
 use catsim::world::Order;
-
-pub const INK: Color = Color::srgb(0.96, 0.94, 0.88);
-pub const FAINT: Color = Color::srgb(0.78, 0.75, 0.68);
-pub const AMBER: Color = Color::srgb(1.0, 0.76, 0.32);
-pub const GOOD: Color = Color::srgb(0.62, 0.88, 0.5);
-pub const BAD: Color = Color::srgb(1.0, 0.5, 0.42);
-/// Behind text, dark enough to read over snow.
-pub const SHADE: Color = Color::srgba(0.05, 0.045, 0.06, 0.78);
-const BUTTON: Color = Color::srgba(0.16, 0.15, 0.19, 0.92);
-const BUTTON_LIT: Color = Color::srgba(0.4, 0.29, 0.12, 0.96);
-
-#[derive(Resource, Clone)]
-pub struct Fonts {
-    pub plain: Handle<Font>,
-    pub bold: Handle<Font>,
-}
-impl FromWorld for Fonts {
-    fn from_world(world: &mut World) -> Self {
-        let mut fonts = world.resource_mut::<Assets<Font>>();
-        let mut add = |bytes: &[u8]| fonts.add(Font::from_bytes(bytes.to_vec()));
-        Self {
-            plain: add(include_bytes!("../assets/BarlowCondensed-Medium.ttf")),
-            bold: add(include_bytes!("../assets/BarlowCondensed-Bold.ttf")),
-        }
-    }
-}
-impl Fonts {
-    /// Plain words.
-    pub fn text(&self, words: impl Into<String>, size: f32, color: Color) -> Lettering {
-        lettering(&self.plain, words.into(), size, color)
-    }
-    pub fn loud(&self, words: impl Into<String>, size: f32, color: Color) -> Lettering {
-        lettering(&self.bold, words.into(), size, color)
-    }
-}
-
-pub type Lettering = (Text, TextFont, TextColor);
-fn lettering(font: &Handle<Font>, words: String, size: f32, color: Color) -> Lettering {
-    let font = TextFont::from_font_size(size).with_font(font.clone());
-    (Text::new(words), font, TextColor(color))
-}
+use std::ops::Sub;
 
 /// Buttons a thumb holds down while playing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -56,9 +20,8 @@ pub enum Thumb {
     Swipe,
     Stalk,
     Use,
-    Blink,
     Ability,
-    Hiss,
+    /// Tapped, a meow. Held, the wheel.
     Meow,
     Wash,
     Swap,
@@ -93,6 +56,12 @@ pub enum Act {
     EditAddress,
     Set(Line, i32),
     Order(Order),
+    /// One of the screens with tabs.
+    Show(Stage),
+    /// The next tab, or the one before.
+    Turn(i32),
+    Filter(Filter),
+    Zoom(i32),
     Hold(Thumb),
 }
 
@@ -266,55 +235,131 @@ pub fn press(
         focus.shown = false;
     }
 
-    // Keys walk through what can be pressed in reading order.
-    let mut order: Vec<_> = nodes
-        .iter()
-        .filter(|n| n.4.get() && !matches!(n.1.0, Act::Hold(_)))
-        .map(|n| (n.0, n.1.0, n.3.translation))
-        .collect();
-    order.sort_by(|a, b| (a.2.y.round(), a.2.x).partial_cmp(&(b.2.y.round(), b.2.x)).unwrap_or(std::cmp::Ordering::Equal));
+    // Keys walk through what can be pressed, line by line.
+    let all: Vec<_> = nodes.iter().filter(|n| n.4.get() && !matches!(n.1.0, Act::Hold(_))).map(|n| (n.0, n.1.0, n.3.translation / scale)).collect();
     let moves = std::mem::take(&mut *nav);
-    let at = order.iter().position(|n| Some(n.0) == focus.on);
-    if moves.down != 0 && !order.is_empty() {
-        let n = order.len() as i32;
-        let next = at.map_or(0, |i| (i as i32 + moves.down).rem_euclid(n));
-        focus.on = Some(order[next as usize].0);
-        focus.shown = true;
-    }
-    if let Some(i) = at {
-        let (entity, act, _) = order[i];
-        if moves.ok {
+    let at = all.iter().position(|n| Some(n.0) == focus.on);
+    let spots: Vec<_> = all.iter().map(|n| n.2).collect();
+    let Some(i) = at else {
+        // Still sliding in.
+        if focus.on.is_some_and(|e| nodes.contains(e)) {
+            return;
+        }
+        if (moves.down, moves.right) != (0, 0) || focus.on.is_some() {
+            focus.on = first(&spots).map(|i| all[i].0);
+            focus.shown |= moves.down != 0 || moves.right != 0;
+        }
+        return;
+    };
+    let (entity, act, _) = all[i];
+    if moves.ok {
+        if focus.shown {
             out.write(Pressed(act));
         }
-        if moves.right != 0 {
-            if let Ok(row) = rows.get(entity) {
-                out.write(Pressed(Act::Set(row.0, moves.right)));
-            } else if let Ok(s) = sideways.get(entity) {
-                out.write(Pressed((s.0)(moves.right)));
-            }
+        focus.shown = true;
+    }
+    let mut to = None;
+    if moves.right != 0 {
+        focus.shown = true;
+        if let Ok(row) = rows.get(entity) {
+            out.write(Pressed(Act::Set(row.0, moves.right)));
+        } else if let Ok(s) = sideways.get(entity) {
+            out.write(Pressed((s.0)(moves.right)));
+        } else {
+            to = beside(&spots, i, moves.right);
         }
-    } else if focus.on.is_some() || moves.ok {
-        focus.on = order.first().map(|n| n.0);
+    }
+    if moves.down != 0 {
+        // The first key press only shows where one is.
+        to = if focus.shown { below(&spots, i, moves.down) } else { Some(i) };
+        focus.shown = true;
+    }
+    if let Some(to) = to {
+        focus.on = Some(all[to].0);
     }
 }
 
+/// Nodes less than this apart in height stand in one line.
+const LINE: f32 = 12.0;
+
+fn first(spots: &[Vec2]) -> Option<usize> {
+    let top = spots.iter().map(|s| s.y).min_by(f32::total_cmp)?;
+    (0..spots.len()).filter(|i| spots[*i].y < top + LINE).min_by(|a, b| spots[*a].x.total_cmp(&spots[*b].x))
+}
+/// The next in the same line.
+fn beside(spots: &[Vec2], at: usize, step: i32) -> Option<usize> {
+    let from = spots[at];
+    let ahead = |s: &Vec2| (s.y - from.y).abs() < LINE && (s.x - from.x) * step as f32 > 0.5;
+    (0..spots.len()).filter(|i| ahead(&spots[*i])).min_by(|a, b| spots[*a].x.sub(from.x).abs().total_cmp(&spots[*b].x.sub(from.x).abs()))
+}
+/// The nearest in the next line down or up. After the last line comes the first.
+fn below(spots: &[Vec2], at: usize, step: i32) -> Option<usize> {
+    let from = spots[at];
+    let sign = step as f32;
+    let next = |past: f32| spots.iter().map(|s| s.y * sign).filter(|y| *y > past).min_by(f32::total_cmp);
+    let line = next(from.y * sign + LINE).or_else(|| next(f32::MIN))?;
+    (0..spots.len()).filter(|i| (spots[*i].y * sign - line).abs() < LINE).min_by(|a, b| (spots[*a].x - from.x).abs().total_cmp(&(spots[*b].x - from.x).abs()))
+}
+
+/// How much a pressable node shines, 0 to 1: under the pointer, in focus, or held.
+#[derive(Component, Clone, Copy, Default, PartialEq)]
+pub struct Lit(pub f32);
+/// Plain words that step forward when they shine. The first child is the mark in front, the second the words.
+#[derive(Component)]
+#[require(Lit)]
+pub struct Entry {
+    pub calm: Color,
+}
+/// A round or square button with a ground of its own.
+#[derive(Component)]
+#[require(Lit)]
+pub struct Plate;
+/// Marks the tab, filter or swatch that is chosen now.
+#[derive(Component)]
+pub struct Chosen;
+
 pub fn light_up(
+    time: Res<Time<Real>>,
+    settings: Res<Settings>,
     focus: Res<Focus>,
     pointers: Res<Pointers>,
     windows: Query<&Window>,
-    mut nodes: Query<(Entity, &Press, &ComputedNode, &UiGlobalTransform, &mut BackgroundColor)>,
+    mut nodes: Query<(Entity, &Press, &ComputedNode, &UiGlobalTransform, &mut Lit, Option<&Entry>, Option<&mut BackgroundColor>, Has<Chosen>, &Children)>,
+    mut texts: Query<(&mut TextColor, &mut UiTransform), Without<ImageNode>>,
+    mut marks: Query<(&mut ImageNode, &mut UiTransform), Without<TextColor>>,
 ) {
     let scale = windows.iter().next().map_or(1.0, Window::scale_factor);
-    for (e, press, node, place, mut color) in &mut nodes {
-        let lit = match press.0 {
+    let step = if settings.calm { 1.0 } else { ease(16.0, time.delta_secs().min(0.1)) };
+    for (e, press, node, place, mut lit, entry, back, chosen, children) in &mut nodes {
+        let on = match press.0 {
             Act::Hold(thumb) => pointers.held.contains(&thumb),
-            _ => {
-                let over = |at: Vec2| node.contains_point(*place, at * scale);
-                (focus.shown && focus.on == Some(e)) || pointers.hover.is_some_and(over)
-            }
+            _ => (focus.shown && focus.on == Some(e)) || (!focus.shown && pointers.hover.is_some_and(|at| node.contains_point(*place, at * scale))),
         };
-        let want = if lit { BUTTON_LIT } else { BUTTON };
-        color.set_if_neq(BackgroundColor(want));
+        let goal = if on { 1.0 } else { 0.0 };
+        if lit.0 != goal {
+            let next = lit.0 + (goal - lit.0) * step;
+            lit.0 = if (next - goal).abs() < 0.01 { goal } else { next };
+        }
+        let k = lit.0;
+        if let (Some(mut back), None) = (back, entry) {
+            back.set_if_neq(BackgroundColor(SHADE.mix(&AMBER.with_alpha(0.85), k * 0.75)));
+        }
+        let Some(entry) = entry else { continue };
+        for c in children {
+            // How solid they are is up to whoever fades them.
+            if let Ok((mut color, mut at)) = texts.get_mut(*c) {
+                let want = if chosen { AMBER } else { entry.calm.mix(&AMBER, k) };
+                color.set_if_neq(TextColor(want.with_alpha(color.0.alpha())));
+                at.set_if_neq(UiTransform::from_translation(Val2::px(k * 10.0, 0.0)));
+            }
+            if let Ok((mut mark, mut at)) = marks.get_mut(*c) {
+                let want = mark.color.with_alpha(k);
+                if mark.color != want {
+                    mark.color = want;
+                }
+                at.set_if_neq(UiTransform::from_translation(Val2::px((k - 1.0) * 14.0, 0.0)));
+            }
+        }
     }
 }
 
@@ -370,25 +415,35 @@ pub fn fit(settings: Res<Settings>, windows: Query<&Window>, args: Res<harness::
     }
 }
 
-pub fn pad(x: f32, y: f32) -> UiRect {
-    UiRect::axes(Val::Px(x), Val::Px(y))
+/// An entry of a menu: words, and a claw mark that comes in front of them when it shines.
+pub fn entry(p: &mut ChildSpawnerCommands, fonts: &Fonts, icons: &Icons, words: &str, size: f32, act: Act) -> Entity {
+    let node = Node { align_items: AlignItems::Center, column_gap: px(2.0), padding: UiRect::vertical(px(size * 0.10)), flex_shrink: 0.0, ..default() };
+    p.spawn((Press(act), Entry { calm: INK }, node))
+        .with_children(|p| {
+            p.spawn(icons.node(Icon::Claw, size * 0.8, AMBER.with_alpha(0.0)));
+            p.spawn((fonts.title(words, size, INK), UiTransform::from_translation(Val2::ZERO)));
+        })
+        .id()
 }
 
-/// A button with words on it.
-pub fn button(p: &mut ChildSpawnerCommands, fonts: &Fonts, words: impl Into<String>, act: Act) -> Entity {
-    p.spawn((
-        Press(act),
-        Node {
-            padding: pad(14.0, 7.0),
-            min_height: px(36.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(6.0)),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        BackgroundColor(BUTTON),
-    ))
-    .with_child(fonts.loud(words, 19.0, INK))
-    .id()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_walk_line_by_line_and_come_round() {
+        // Three tabs, then two entries on the left and one far right.
+        let spots: Vec<_> = [(300.0, 20.0), (100.0, 21.0), (200.0, 19.0), (90.0, 100.0), (95.0, 140.0), (600.0, 141.0)].map(Vec2::from).to_vec();
+        assert_eq!(first(&spots), Some(1));
+        assert_eq!(beside(&spots, 1, 1), Some(2));
+        assert_eq!(beside(&spots, 2, 1), Some(0));
+        assert_eq!(beside(&spots, 0, 1), None);
+        assert_eq!(below(&spots, 0, 1), Some(3));
+        assert_eq!(below(&spots, 3, 1), Some(4));
+        assert_eq!(beside(&spots, 4, 1), Some(5));
+        // Past the end, and back.
+        assert_eq!(below(&spots, 4, 1), Some(1));
+        assert_eq!(below(&spots, 1, -1), Some(4));
+        assert_eq!(first(&[]), None);
+    }
 }

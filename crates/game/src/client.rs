@@ -22,8 +22,11 @@ pub enum Stage {
     /// "Really throw the old game away?" `true` for the story.
     Sure(bool),
     Play,
+    /// What there is to do, and the way out.
     Paused,
     Map,
+    Clan,
+    Stats,
     Settings,
     Controls,
     /// Waiting for a server.
@@ -32,7 +35,7 @@ pub enum Stage {
 impl Stage {
     /// The player's game is open, even if a menu covers it.
     pub fn in_game(self) -> bool {
-        matches!(self, Self::Play | Self::Paused | Self::Map)
+        matches!(self, Self::Play | Self::Paused | Self::Map | Self::Clan | Self::Stats)
     }
 }
 

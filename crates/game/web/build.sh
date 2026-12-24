@@ -7,4 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 cargo build -p game --bin game --profile web --target wasm32-unknown-unknown
 "${WASM_BINDGEN:-wasm-bindgen}" --target web --no-typescript --out-name game --out-dir "$out" \
   "${CARGO_TARGET_DIR:-$here/../../../target}/wasm32-unknown-unknown/web/game.wasm"
-cp "$here/index.html" "$out/"
+# The page counts the download against the size it will have unpacked.
+bytes=$(wc -c < "$out/game_bg.wasm" | tr -d ' ')
+sed "s/__BYTES__/$bytes/" "$here/index.html" > "$out/index.html"
+cp "$here/../assets/BarlowCondensed-Black.ttf" "$out/loud.ttf"
+cp "$here/../assets/BarlowCondensed-Medium.ttf" "$out/plain.ttf"

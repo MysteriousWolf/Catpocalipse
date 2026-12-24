@@ -8,7 +8,7 @@ use crate::math::{Point, atan2, dist, heading};
 use crate::movement::{Mode, TICK};
 use crate::town::ItemType;
 use crate::world::duo::START;
-use crate::world::{Tone, World};
+use crate::world::{GameEvent, Tone, World};
 use Part::*;
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +69,16 @@ impl Mission {
             Self::Free => "",
         }
     }
+    /// What the end of it says in big letters.
+    pub fn triumph(self) -> &'static str {
+        match self {
+            Self::Lunch => "Lunch acquired",
+            Self::WhoseBin => "Bin disputed",
+            Self::TheOrder => "Order declined",
+            Self::BrickByBrick => "Brick dismantled",
+            Self::Free => "",
+        }
+    }
     pub(super) fn first_beat(self) -> Beat {
         match self {
             Self::Lunch => Beat::LunchWalk,
@@ -120,29 +130,29 @@ impl Beat {
     pub(super) fn task(self) -> Option<&'static str> {
         use Beat::*;
         Some(match self {
-            LunchWalk => "Go to Quince Lane. There is a fish.",
-            LunchFish => "Take the fish. Creep up behind the guard, or do not and run.",
-            LunchHome => "Bring the fish home.",
-            LunchShare => "Give the fish to Nan, or eat it in front of everybody.",
+            LunchWalk => "Go to *Quince Lane*. There is *a fish*.",
+            LunchFish => "Take *the fish*. Creep up behind *the guard*, or do not and run.",
+            LunchHome => "Bring *the fish* home.",
+            LunchShare => "Give the fish to *Nan*, or *eat it* in front of everybody.",
             LunchThanks | LunchEaten => "Enjoy the quiet. It will not last.",
-            BinVisit => "Hear them out. It seems to be about a bin.",
-            BinSniff => "Sniff the mark on the post.",
-            BinOdd => "Explain the smell. Good luck.",
-            BinBrawl => "Get rid of Knuckles and Other Knuckles. Hiss, hit, or lose them.",
-            BinThorn => "Survive Thorn.",
+            BinVisit => "Hear them out. It seems to be about *a bin*.",
+            BinSniff => "Sniff the mark on *the post*.",
+            BinOdd => "Explain *the smell*. Good luck.",
+            BinBrawl => "Get rid of *Knuckles* and *Other Knuckles*. Hiss, hit, or lose them.",
+            BinThorn => "Survive *Thorn*.",
             BinDown => "Stay down.",
-            BinDoor => "Get out. The small grey cat is holding the door.",
+            BinDoor => "Get out. *The small grey cat* is holding the door.",
             BinThanks => "Say thanks.",
-            OrderCall => "You are Thorn. Listen to the boss.",
-            OrderWalk => "Go to the shed in Bramble Way.",
-            OrderKittens => "Look the enemy in the eye. All six of them.",
-            OrderStop => "Keep the Knuckleses away from the kittens. Hissing may do.",
-            OrderRefuse => "Tell Brick no.",
-            NightPlan => "You are Jinx again. Listen to Nan.",
-            NightSneak => "Get to Brick. Round his guards, or through them.",
+            OrderCall => "You are *Thorn*. Listen to the boss.",
+            OrderWalk => "Go to *the shed* in *Bramble Way*.",
+            OrderKittens => "Look *the enemy* in the eye. All six of them.",
+            OrderStop => "Keep *the Knuckleses* away from the kittens. Hissing may do.",
+            OrderRefuse => "Tell *Brick* no.",
+            NightPlan => "You are *Jinx* again. Listen to *Nan*.",
+            NightSneak => "Get to *Brick*. Round his guards, or through them.",
             NightMeet => "Act normal.",
-            NightBrick => "Bring Brick down, with claws or with nerve.",
-            NightOver => "Hear Brick out.",
+            NightBrick => "Bring *Brick* down, with claws or with nerve.",
+            NightOver => "Hear *Brick* out.",
             Over => return None,
         })
     }
@@ -863,8 +873,12 @@ impl World {
         }
         s.count += if at_it { TICK } else { 0.0 };
         if s.count > 10.0 {
-            let text = "They got to the food. The kittens would like you to try that again.";
-            self.toast(s.player, text, Tone::Bad);
+            self.events.push(GameEvent::Card {
+                to: s.player,
+                word: "Shed emptied".into(),
+                line: "The kittens would like you to try that again.".into(),
+                score: None,
+            });
             return Some(Beat::OrderStop);
         }
         if self.standing(s, &BRUISERS) > 0 {

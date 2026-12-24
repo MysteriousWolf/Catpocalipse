@@ -3,7 +3,7 @@
 use crate::actors::{is_foe, place_of};
 use crate::client::Client;
 use crate::settings::Settings;
-use crate::ui::{AMBER, BAD, GOOD, INK};
+use crate::style::{AMBER, BAD, GOOD, INK};
 use std::borrow::Cow;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;

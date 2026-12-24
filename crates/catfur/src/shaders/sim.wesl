@@ -88,6 +88,8 @@ fn deform(@builtin(global_invocation_id) id: vec3<u32>) {
     // Legs, chest and feet: short, but never bare looking.
     let below = 1.0 - smoothstep(0.17, 0.19, c.z); L = mix(L, max(L, mix(0.0042, 0.0068, smoothstep(0.02, 0.05, c.y)) * mix(1.0, min(long, 1.0), dog)), below * step(0.03, unpack4x8unorm(v.fur).x));
     L *= 1.0 - 0.6 * dog * smoothstep(0.3, 0.8, unpack4x8unorm(v.fur).z);
+    // A fox's brush: slim at the root, thickest past the middle, pointed.
+    if (cat.coat.base.w > 7.5) { L *= 1.0 + 2.3 * smoothstep(-0.165, -0.23, c.z) * (1.0 - 0.4 * smoothstep(-0.29, -0.335, c.z)) + 0.45 * smoothstep(0.1, 0.14, c.z) * (1.0 - smoothstep(0.18, 0.2, c.z)); }
     let f8 = unpack4x8unorm(v.fur); out.fur = pack4x8unorm(vec4(region(c, cat.dense), f8.yzw));
     out.len = L * region(c, cat.trim) * (1.0 + raise * 0.2 + out.fluff * 0.1 + cat.coat.white.w * 0.3) * cat.origin.w;
     // The rough coat: eyebrows, beard, and a shaggy outline.

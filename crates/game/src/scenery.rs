@@ -191,7 +191,15 @@ mod real {
 
     pub fn install(app: &mut App, town: &Arc<Town>, quality: u8) {
         app.add_plugins(CatWorldPlugin { quality, town: town.clone() })
-            .add_systems(Update, (remember, weather, walkers, ripples).after(crate::actors::act));
+            .add_systems(Update, (remember, (weather, walkers, ripples).run_if(filming_is_over)).after(crate::actors::act));
+    }
+
+    /// The title screen has a sky of its own.
+    #[cfg(feature = "fur")]
+    use crate::stage::is_off as filming_is_over;
+    #[cfg(not(feature = "fur"))]
+    fn filming_is_over() -> bool {
+        true
     }
 
     fn remember(mut drawn: ResMut<Drawn>, mut cars: ResMut<CarModels>, streets: Res<Streets>, new: Query<(Entity, &ItemRef), Added<ItemRef>>) {

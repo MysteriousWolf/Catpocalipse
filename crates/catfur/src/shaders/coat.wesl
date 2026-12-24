@@ -4,6 +4,8 @@ import package::shaders::{common::canon, bind::{cat, noise_t, noise_s}};
 /// Head-local metres before head scaling, with the shortened muzzle stretched back out.
 fn head_local(p: vec3<f32>, body: vec4<f32>, scale: f32) -> vec3<f32> { return (p - vec3(0.0, body.z, body.w)) / scale; }
 fn is_dog() -> bool { return cat.dense[1].z > 0.5; }
+/// A fox is a dog's body with a fox's coat and eyes.
+fn is_fox() -> bool { return cat.coat.base.w > 7.5; }
 fn long_z(z: f32) -> f32 { return select(z, 0.045 + (z - 0.045) / 0.8, z > 0.045 && !is_dog()); }
 /// Distance to the nearer eye on the scale of a cat's eye.
 fn eye_dist(d: vec3<f32>, face: vec4<f32>, body: vec4<f32>) -> f32 { return length(vec3(abs(d.x), d.yz) - (face.xyz - vec3(0.0, body.z, body.w)) / face.w) * (0.0105 * face.w / cat.gaze.w); }
@@ -38,7 +40,7 @@ fn tuft(at: vec3<f32>) -> f32 {
     if (d < 0.99) { t += (1.0 - d) * textureSampleLevel(noise_t, noise_s, at * vec3(1.0, 0.85, 0.15) * k, 0.0).r; }
     if (d > 0.01) { t += d * textureSampleLevel(noise_t, noise_s, at * vec3(1.0, 0.15, 0.85) * k, 0.0).r; }
     // Seen along the hair, as on a face, locks are only dots; and a dog's short coat lies closer.
-    return mix(0.55, smoothstep(0.02, 0.6, t), 1.0 - 0.6 * max(head, dog));
+    return mix(0.55, smoothstep(0.02, 0.6, t), 1.0 - 0.6 * max(head, dog * 0.35));
 }
 
 struct Paint {
@@ -62,6 +64,36 @@ fn stripes(u: f32, v: f32, reach: f32, salt: f32) -> f32 {
 }
 
 fn low(p: vec3<f32>) -> f32 { return textureSampleLevel(noise_t, noise_s, p, 0.0).a; }
+
+/// The inside of a dog's ear.
+fn ear_inside(o: Paint) -> vec3<f32> { return select(mix(o.under, vec3(0.2, 0.13, 0.105), 0.6), cat.coat.band.rgb * 0.55, is_fox()); }
+
+/// Red fox: russet frosted with pale guard hairs, white bib, cheeks and tail tip, black stockings and backs of the ears.
+fn paint_fox(rest: vec3<f32>) -> Paint {
+    let p = canon(rest, cat.body); let d = head_local(rest, cat.body, cat.face.w); let sd = vec3(cat.coat.pad.w * 5.1);
+    let n1 = low(p * 2.1 + sd) - 0.5; let n2 = low(p * 6.3 + sd) - 0.5; let n3 = low(p * 71.0) - 0.5;
+    let red = cat.coat.base.rgb; let black = cat.coat.stripe.rgb; let frost = cat.coat.band.rgb; let w = cat.coat.white.rgb;
+    let head = smoothstep(0.165, 0.195, p.z); let tail = 1.0 - smoothstep(-0.19, -0.165, p.z); let trunk = (1.0 - head) * (1.0 - tail);
+    // Deepest along the spine, sandier on the flanks and thighs.
+    let back = smoothstep(0.16, 0.235, p.y + n2 * 0.03); let deep = red * mix(vec3(1.12, 1.16, 1.2), vec3(0.9, 0.82, 0.75), back * trunk + head * 0.35) * (1.0 + n1 * 0.12);
+    var o: Paint; o.under = mix(vec3(0.16, 0.12, 0.1), deep * 0.8, 0.45); o.band = deep; o.tip = deep * 1.06;
+    let frosted = smoothstep(0.02, 0.2, n3 + 0.02) * (0.25 + 0.5 * smoothstep(0.02, -0.12, p.z)) * smoothstep(0.1, 0.17, p.y) * trunk;
+    o.tip = mix(o.tip, frost, frosted); let smoky = smoothstep(0.02, 0.16, -n3) * max(tail * 0.7, trunk * back * 0.3); o.tip = mix(o.tip, black * 1.4, smoky);
+    // White: from the lips over the cheeks to the chest, a narrow belly, and the last fifth of the brush.
+    let cheek = head * smoothstep(0.004, -0.006, d.y - smoothstep(0.075, 0.03, d.z) * 0.006 + n2 * 0.006) * smoothstep(-0.03, -0.005, d.z) * smoothstep(0.03, 0.02, d.y) * smoothstep(0.034, 0.03, abs(d.x));
+    let bib = (1.0 - tail) * (1.0 - head) * smoothstep(0.034, 0.02, abs(p.x) + n2 * 0.012 + smoothstep(0.17, 0.23, p.y) * 0.02) * smoothstep(0.075, 0.11, p.z) * smoothstep(0.245, 0.2, p.y) * smoothstep(0.1, 0.12, p.y) * (1.0 - smoothstep(0.2, 0.22, p.z));
+    let belly = trunk * smoothstep(0.137, 0.125, p.y + n2 * 0.01) * smoothstep(0.1, 0.12, p.y) * smoothstep(0.03, 0.018, abs(p.x));
+    let tip = smoothstep(-0.283, -0.297, p.z + n2 * 0.03 + n3 * 0.02);
+    o.white = clamp(max(max(cheek, bib), max(belly, tip)), 0.0, 1.0);
+    // Black: fore legs to the elbow, hind legs in front to the hock, the backs of the ears, a smudge from eye to nose.
+    let high = select(0.082, 0.112, p.z > 0.0); let sock = trunk * smoothstep(high + 0.012, high - 0.016, p.y + n2 * 0.03 + abs(p.x) * 0.1);
+    let ear = step(0.16, p.z) * smoothstep(0.025, 0.031, abs(d.x) + n2 * 0.004) * smoothstep(0.045, 0.035, d.z) * smoothstep(0.006, 0.014, d.y);
+    let tear = head * 0.75 * smoothstep(0.006, 0.0015, abs(d.y - 0.0085 - (0.07 - d.z) * 0.12)) * smoothstep(0.05, 0.06, d.z) * smoothstep(0.092, 0.08, d.z) * smoothstep(0.004, 0.008, abs(d.x));
+    let st = clamp(max(max(sock, ear), tear), 0.0, 1.0); o.white *= 1.0 - max(sock, ear);
+    // White hair is grey-brown near the skin, so the bib shows its locks instead of looking like cloth.
+    o.under = mix(mix(o.under, w * vec3(0.5, 0.47, 0.43), o.white), black * 1.2, st); o.band = mix(mix(o.band, w * (0.8 + 0.5 * n3 + 0.4 * n2), o.white), black, st); o.tip = mix(mix(o.tip, w, o.white), black, st);
+    return o;
+}
 
 /// Dogs: saddle, brindle, patches and sable, with an optional black mask.
 fn paint_dog(rest: vec3<f32>) -> Paint {
@@ -98,6 +130,7 @@ fn paint_dog(rest: vec3<f32>) -> Paint {
 }
 
 fn paint(rest: vec3<f32>) -> Paint {
+    if (is_fox()) { return paint_fox(rest); }
     if (is_dog()) { return paint_dog(rest); }
     let p = canon(rest, cat.body);
     let pattern = cat.coat.base.w; let tabby = cat.coat.stripe.w; let white = cat.coat.band.w; let seed = cat.coat.pad.w;

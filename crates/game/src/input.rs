@@ -1,6 +1,7 @@
 //! Keyboard and mouse, gamepad, and thumbs, all boiled down to the same [`PlayerInput`] plus camera moves.
 
 use crate::client::{Client, Stage};
+use crate::hud::wheel::{SLOTS, Say, pick};
 use crate::settings::Settings;
 use crate::ui::{Act, Nav, Pointers, Pressed, Thumb};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
@@ -29,11 +30,22 @@ pub struct Controls {
     /// Left thumb: where it went down and where it is, logical pixels.
     pub stick: Option<(Vec2, Vec2)>,
     pub flip_view: bool,
+    /// The wheel is open, and this is where the player points. 1 is a full push.
+    pub wheel: Option<Vec2>,
+    /// Seconds its key has been down.
+    wheel_held: f32,
+    /// On the big map: screens to move and doublings to grow, this frame.
+    pub pan: Vec2,
+    pub grow: f32,
+    /// Put the pin in the middle of the big map.
+    pub pin: bool,
 }
 
 /// Thumb travel for a full run, and beyond it a sprint. Logical pixels.
 pub const STICK: f32 = 52.0;
 const DEAD: f32 = 0.16;
+/// Seconds until a held key opens the wheel.
+const OPENS: f32 = 0.2;
 
 impl Controls {
     /// The input with steering turned into world directions.
@@ -106,13 +118,29 @@ pub fn gather(
     let back = tapped(&[Escape]) || pad_tap(GamepadButton::East);
     if !playing {
         out.stick = None;
-        nav.down += i32::from(tapped(&[ArrowDown, Tab]) || pad_tap(GamepadButton::DPadDown))
+        nav.down += i32::from((tapped(&[ArrowDown]) || (client.stage != Stage::Map && tapped(&[Tab]))) || pad_tap(GamepadButton::DPadDown))
             - i32::from(tapped(&[ArrowUp]) || pad_tap(GamepadButton::DPadUp));
         nav.right += i32::from(tapped(&[ArrowRight]) || pad_tap(GamepadButton::DPadRight))
             - i32::from(tapped(&[ArrowLeft]) || pad_tap(GamepadButton::DPadLeft));
         nav.ok |= tapped(&[Enter, NumpadEnter]) || pad_tap(GamepadButton::South);
+        out.wheel = None;
+        out.wheel_held = 0.0;
         let typing = client.typing.is_some();
         let close = client.stage == Stage::Map && !typing && tapped(&[Tab, KeyM]);
+        if !typing {
+            let turn = i32::from(tapped(&[KeyE]) || pad_tap(GamepadButton::RightTrigger)) - i32::from(tapped(&[KeyQ]) || pad_tap(GamepadButton::LeftTrigger));
+            if turn != 0 {
+                say.write(Pressed(Act::Turn(turn)));
+            }
+        }
+        let dt = time.delta_secs().min(0.1);
+        let both = |plus: &[KeyCode], minus: &[KeyCode]| f32::from(u8::from(down(plus))) - f32::from(u8::from(down(minus)));
+        let stick: Vec2 = pads.iter().map(|p| past_dead(p.left_stick())).sum();
+        out.pan = Vec2::new(both(&[KeyD], &[KeyA]) + stick.x, both(&[KeyS], &[KeyW]) - stick.y) * dt * 0.9;
+        let pull = |b| f32::from(u8::from(pad_down(b)));
+        let notch = if wheel.unit == MouseScrollUnit::Line { 0.35 } else { 0.004 };
+        out.grow = (both(&[Equal, NumpadAdd], &[Minus, NumpadSubtract]) + pull(GamepadButton::RightTrigger2) - pull(GamepadButton::LeftTrigger2)) * dt * 1.8 + wheel.delta.y * notch;
+        out.pin = nav.ok && client.stage == Stage::Map;
         if back || pad_tap(GamepadButton::Start) || close {
             say.write(Pressed(Act::Back));
             nav.down = 0;
@@ -182,6 +210,40 @@ pub fn gather(
     }
     out.stick = stick;
 
+    // A tap says the usual thing. Held, the wheel opens, and the hand that looks points instead.
+    let talk = down(&[KeyV]) || pad_down(GamepadButton::LeftTrigger) || pointers.held.contains(&Thumb::Meow);
+    let mut said = None;
+    let mut tap = false;
+    if talk {
+        out.wheel_held += dt;
+        if out.wheel_held > OPENS {
+            let mut aim = out.wheel.unwrap_or(Vec2::ZERO);
+            aim = (aim + motion.delta * 0.012).clamp_length_max(1.0);
+            for p in &pads {
+                let push = past_dead(p.right_stick()) + past_dead(p.left_stick());
+                if push.length() > 0.2 {
+                    aim = Vec2::new(push.x, -push.y).clamp_length_max(1.0);
+                }
+            }
+            if out.device == Device::Touch {
+                aim = pointers.all.iter().filter(|p| pointers.taken.contains(&p.id)).map(|p| (p.at - p.start) / 60.0).max_by(|a, b| a.length().total_cmp(&b.length())).unwrap_or(aim);
+            }
+            out.wheel = Some(aim);
+            look = Vec2::ZERO;
+        }
+    } else {
+        tap = out.wheel_held > 0.0 && out.wheel.is_none();
+        said = out.wheel.take().and_then(pick).map(|i| SLOTS[i].0);
+        out.wheel_held = 0.0;
+    }
+    if let Some(Say::Order(order)) = said {
+        say.write(Pressed(Act::Order(order)));
+    }
+    if out.wheel.is_some() && out.device == Device::Pad {
+        steer = Vec2::ZERO;
+    }
+    let pad_talks = out.device == Device::Pad;
+
     let held = |t| pointers.held.contains(&t);
     let new = |t| held(t) && !client.thumbs_before.contains(&t);
     let i = &mut out.input;
@@ -192,9 +254,9 @@ pub fn gather(
     i.steer.jump = down(&[Space]) || pad_down(GamepadButton::South) || held(Thumb::Leap);
     i.interact = down(&[KeyE]) || pad_down(GamepadButton::North) || held(Thumb::Use);
     i.attack = (locked && mouse.just_pressed(MouseButton::Left)) || tapped(&[KeyJ]) || pad_tap(GamepadButton::West) || new(Thumb::Swipe);
-    i.hiss = tapped(&[KeyQ]) || pad_tap(GamepadButton::LeftTrigger) || new(Thumb::Hiss);
-    i.blink = tapped(&[KeyF]) || pad_tap(GamepadButton::East) || new(Thumb::Blink);
-    i.meow = tapped(&[KeyV]) || (!paired && pad_tap(GamepadButton::DPadLeft)) || new(Thumb::Meow);
+    i.hiss = tapped(&[KeyQ]) || (tap && pad_talks) || said == Some(Say::Hiss);
+    i.blink = tapped(&[KeyF]) || pad_tap(GamepadButton::East) || said == Some(Say::Blink);
+    i.meow = (tap && !pad_talks) || (!paired && pad_tap(GamepadButton::DPadLeft)) || said == Some(Say::Meow);
     i.groom = tapped(&[KeyG]) || pad_tap(GamepadButton::Mode) || new(Thumb::Wash);
     i.ability = tapped(&[KeyR]) || pad_tap(GamepadButton::RightTrigger) || new(Thumb::Ability);
     out.flip_view = tapped(&[KeyT]) || pad_tap(GamepadButton::RightThumb);

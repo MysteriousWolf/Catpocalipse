@@ -4,7 +4,7 @@ import bevy_pbr::render::{mesh_view_bindings::view, view_transformations::positi
 import package::shaders::{
     common::{Skin, FLAG_SIM, curve, hash1, canon},
     bind::{cat, skin, strands, noise_t, noise_s},
-    coat::{is_dog, paint, tuft, lies_down, along, nose, head_local, long_z, eye_dist},
+    coat::{is_dog, ear_inside, paint, tuft, lies_down, along, nose, head_local, long_z, eye_dist},
     light::{Surf, light_surface, finish},
 };
 
@@ -119,7 +119,7 @@ fn vertex(@location(0) id: u32) -> Out {
     let inner = smoothstep(0.3, 0.8, R.fur.z);
     let far_ = smoothstep(0.0028, 0.0009, px);          // what is smaller than a pixel would only be noise
     let tone = mix(0.9 + 0.2 * r5, 0.8 + 0.4 * r5, fine) * mix(1.0, 0.78, guard_ * (1.0 - c.white) * far_) * mix(1.0, mix(0.86 + 0.28 * lk, 1.0, c.white * 0.5), far_);
-    o.col = vec4(mix(mix(c.under * 0.2 + c.band * 0.45 + c.tip * 0.35, along(c, h * mix(1.06, 0.82, r.w)), far_), select(c.band * 1.25, mix(c.under, vec3(0.2, 0.13, 0.105), 0.6), is_dog()), inner * 0.8) * tone * mix(mix(0.78, 0.9, c.white), 1.12, mix(0.55, tuft(rest), far_)) * mix(0.93, 1.0, fine) * (1.0 - 0.75 * ns.y), mix(0.62, 1.0, R.fur.w));
+    o.col = vec4(mix(mix(c.under * 0.2 + c.band * 0.45 + c.tip * 0.35, along(c, h * mix(1.06, 0.82, r.w)), far_), select(c.band * 1.25, ear_inside(c), is_dog()), inner * 0.8) * tone * mix(mix(0.78, 0.9, c.white), 1.12, mix(0.55, tuft(rest), far_)) * mix(0.93, 1.0, fine) * (1.0 - 0.75 * ns.y), mix(0.62, 1.0, R.fur.w));
     // Rough coats are grizzled: pale hairs among the dark ones.
     o.col = vec4(mix(o.col.rgb, cat.coat.band.rgb * 0.75, step(0.7, r.z) * 0.6 * wire * smoothstep(0.2, 0.6, h) * (1.0 - inner)), o.col.w);
     o.misc = vec4(buried(up, top, R.len, h) * mix(1.0, 0.8, short), wet, max(top - up, 0.0), saturate(full / w));
@@ -266,7 +266,7 @@ fn fragment(i: Out) -> Cover {
     let T = normalize(i.tan.xyz + (vec3(hair.b, hair.g, lump) - 0.5) * 0.5);
     var s = hair_surf(i, N, T, V, along(c, mix(0.12 + h * 0.5, h, short)) * tone, i.col.w * mix(0.75, 1.0, h));
     s.albedo *= 1.0 - 0.75 * ns.y; s.spec *= mix(0.7, 0.2, i.misc.y); s.rough = mix(0.62, 0.5, i.misc.y);
-    s.through = vec3(0.6, 0.13, 0.07) * select(1.0, 0.35, is_dog()) * ear_light(i.rest.xyz, i.fur.z) * 0.5;
+    s.through = vec3(0.5, 0.16, 0.1) * select(1.0, 0.35, is_dog()) * ear_light(i.rest.xyz, i.fur.z) * 0.5;
     return Cover(finish(light_surface(s), 1.0, i.world.xyz, i.position), mask);
 }
 
@@ -298,7 +298,7 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     // Dark cats have dark skin, also inside the ears.
     let light_ = clamp(dot(cat.coat.base.rgb, vec3(0.33)) * 9.0, 0.12, 1.0); let dark = mix(light_, 1.0, p.white);
     albedo = mix(albedo, mix(vec3(0.5, 0.27, 0.22), pig, 0.35) * dark, inner * 0.85 * (1.0 - bare));
-    if (is_dog()) { albedo = mix(albedo, mix(p.under, vec3(0.2, 0.13, 0.105), 0.6), inner * (1.0 - bare)); }
+    if (is_dog()) { albedo = mix(albedo, ear_inside(p), inner * (1.0 - bare)); }
     albedo = mix(albedo, vec3(0.33, 0.17, 0.14) * (0.7 + 0.6 * fine.a), scar);
     // Leather is pebbled.
     let e = 0.0004; let f0 = textureSampleLevel(noise_t, noise_s, rest * 130.0, 0.0).r;
@@ -309,7 +309,7 @@ fn fragment(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
     else if (!front) { return finish(albedo * 0.0, 1.0, i.world.xyz, i.position); }      // the dark inside of nostrils and mouth
     s.N = N; s.albedo = mix(albedo, albedo * 0.6, i.misc.y * (1.0 - bare)); s.fur = (1.0 - bare) * (1.0 - scar) * (1.0 - inner * 0.8); s.depth = i.misc.x * (1.0 - scar);
     s.rough = mix(0.62, 0.36, max(snout, mouth)); s.spec = mix(0.3, 1.0, max(bare, scar * 0.6)) * (1.0 - ns.y) * mix(0.35, 1.0, smoothstep(0.0165, 0.019, ed)) * select(1.0, 0.45, is_dog()); s.ao = i.col.w * mix(1.0, 0.75, inner);
-    s.through = vec3(0.85, 0.17, 0.09) * ear * 0.8 * dark * select(1.0, 0.35, is_dog()); s.frag = i.position;
+    s.through = vec3(0.6, 0.2, 0.13) * ear * 0.5 * dark * select(1.0, 0.35, is_dog()); s.frag = i.position;
     return finish(light_surface(s), 1.0, i.world.xyz, i.position);
 }
 

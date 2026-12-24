@@ -5,7 +5,9 @@ use bevy::color::{LinearRgba, Srgba};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pattern { Solid, Mackerel, Blotched, Ticked,
     /// Dogs: dark back over tan legs and face, dark bars on tan, patches on white, dark-tipped back.
-    Saddle, Brindle, Patches, Sable }
+    Saddle, Brindle, Patches, Sable,
+    /// Red fox, on the dog's body. Also gives it slit pupils and a brush.
+    Fox }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Coat {
@@ -79,7 +81,8 @@ impl Coat {
             // The three kinds of the story.
             "terrier" => Self { pattern: Pattern::Saddle, stripe: c(0x2a2522), band: c(0x9c7650), wire: 1.0, length: 1.35, ..t },
             "mongrel" => Self { pattern: Pattern::Sable, white: 0.2, length: 1.45, ..t },
-            "guard" => Self { base: c(0x7a5230), pattern: Pattern::Brindle, point: true, length: 0.42, white: 0.0, ..t },
+            "guard" => Self { base: c(0x7a5230), pattern: Pattern::Brindle, point: true, length: 0.6, white: 0.0, ..t },
+            "fox" => Self { base: c(0xb8622a), stripe: c(0x15100f), band: c(0xd9c3a0), pattern: Pattern::Fox, length: 1.4, iris: c(0xc07a1c), ..t },
             "tan" => Self { point: true, length: 0.6, ..t },
             "black" => Self { base: c(0x171414), band: c(0x2a2422), length: 0.6, white: 0.16, ..t },
             "patches" => Self { base: c(0x5a3418), pattern: Pattern::Patches, white: 0.3, length: 0.7, ..t },

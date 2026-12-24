@@ -3,7 +3,7 @@
 use crate::actors::{Steps, place_of};
 use crate::camera::Eye;
 use crate::client::{Client, Streets};
-use crate::hud::rgb;
+use crate::style::rgb;
 use crate::scenery::Air;
 use crate::settings::Settings;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};

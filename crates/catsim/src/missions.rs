@@ -40,6 +40,7 @@ pub enum Goal {
 pub struct Mission {
     pub id: &'static str,
     pub title: &'static str,
+    /// Words between two asterisks stand out.
     pub text: &'static str,
     pub goal: Goal,
     pub target: u32,
@@ -98,7 +99,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "scraps",
         "Scraps",
-        "You have not eaten since yesterday. Knock over a bin or catch something, then eat.",
+        "You have not eaten since yesterday. Knock over *a bin* or catch something, then eat.",
         Goal::Eaten,
         1,
         10,
@@ -106,7 +107,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "blink",
         "Slow blink",
-        "Find a stray. Creep up, slow blink, bring food if they are nervous. Win one over.",
+        "Find *a stray*. Creep up, slow blink, bring food if they are nervous. Win one over.",
         Goal::Friends,
         1,
         20,
@@ -114,7 +115,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "corner",
         "A corner of your own",
-        "Mark all three scent posts in an unclaimed block to make it yours.",
+        "Mark all three *scent posts* in *an unclaimed block* to make it yours.",
         Goal::Turf,
         1,
         25,
@@ -122,7 +123,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "roof",
         "High ground",
-        "Get up onto a roof. Try drainpipes, ivy, or a shed and a good leap.",
+        "Get up onto *a roof*. Try drainpipes, ivy, or a shed and a good leap.",
         Goal::Roof,
         1,
         15,
@@ -130,7 +131,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "hunt",
         "Night hunting",
-        "Catch three mice or pigeons. Crouch, wait, pounce.",
+        "Catch three *mice* or *pigeons*. Crouch, wait, pounce.",
         Goal::Caught,
         3,
         20,
@@ -138,7 +139,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "numbers",
         "Strength in numbers",
-        "Grow the clan to four cats, counting you.",
+        "Grow the clan to *four cats*, counting you.",
         Goal::ClanSize,
         4,
         30,
@@ -146,7 +147,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "war",
         "First blood",
-        "Mark a rival post to start a turf war, then rout the defenders.",
+        "Mark *a rival post* to start a turf war, then rout the defenders.",
         Goal::Takeovers,
         1,
         50,
@@ -154,7 +155,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "hold",
         "Hold the line",
-        "They will want it back. Win a defence of your own turf.",
+        "They will want it back. Win a defence of *your own turf*.",
         Goal::Defended,
         1,
         50,
@@ -162,7 +163,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "rusty",
         "Rusty",
-        "Break the Dockyard Toms: beat Rusty in his yard.",
+        "Break the Dockyard Toms: beat *Rusty* in *his yard*.",
         Goal::Leader("Rusty"),
         1,
         90,
@@ -170,7 +171,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "duchess",
         "The Duchess",
-        "Beat Duchess at Belvedere Court.",
+        "Beat *Duchess* at *Belvedere Court*.",
         Goal::Leader("Duchess"),
         1,
         90,
@@ -178,7 +179,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "soot",
         "Lights out",
-        "Beat Soot in Mallow Park.",
+        "Beat *Soot* in *Mallow Park*.",
         Goal::Leader("Soot"),
         1,
         90,
@@ -186,7 +187,7 @@ pub const MISSIONS: [Mission; 12] = [
     mission(
         "all",
         "Catpocalypse",
-        "Every block. Every post. Yours.",
+        "Every *block*. Every *post*. Yours.",
         Goal::Turf,
         16,
         500,

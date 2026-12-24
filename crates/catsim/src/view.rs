@@ -97,6 +97,7 @@ pub struct MeView {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoryView {
     pub title: String,
+    /// Words between two asterisks stand out.
     pub task: String,
     /// Where to go.
     pub goal: Option<[f64; 3]>,

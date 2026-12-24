@@ -63,6 +63,15 @@ pub enum Tone {
     Bad,
 }
 
+/// How a chapter was played.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Score {
+    pub loud: bool,
+    pub rough: bool,
+    /// Respect earned.
+    pub respect: u32,
+}
+
 /// Things worth showing or hearing. They pile up in [`World::events`] until the host takes them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "k", rename_all = "lowercase")]
@@ -109,6 +118,14 @@ pub enum GameEvent {
         to: u32,
         text: String,
     },
+    /// A chapter ended, one way or the other. `word` is for big letters.
+    Card {
+        to: u32,
+        word: String,
+        line: String,
+        /// `None` when it has to be tried again.
+        score: Option<Score>,
+    },
     /// The player reached mission `index`.
     Mission {
         to: u32,
@@ -127,7 +144,8 @@ impl GameEvent {
             Self::Toast { to, .. }
             | Self::Mission { to, .. }
             | Self::Say { to, .. }
-            | Self::Title { to, .. } => Some(*to),
+            | Self::Title { to, .. }
+            | Self::Card { to, .. } => Some(*to),
             _ => None,
         }
     }

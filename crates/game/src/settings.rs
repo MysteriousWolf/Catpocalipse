@@ -31,6 +31,8 @@ pub struct Settings {
     pub first_person: bool,
     /// Percent of the shaking that hits cause.
     pub shake: u32,
+    /// Nothing slides, pulses or scrolls by itself.
+    pub calm: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             flip_look: false,
             first_person: false,
             shake: 100,
+            calm: false,
         }
     }
 }
@@ -62,22 +65,33 @@ pub enum Line {
     FlipLook,
     FirstPerson,
     Shake,
+    Calm,
     Quality,
 }
 
 impl Line {
-    pub const ALL: [Self; 10] = [
-        Self::Subtitles,
-        Self::TextSize,
-        Self::Music,
-        Self::Tune,
-        Self::Sounds,
-        Self::LookSpeed,
-        Self::FlipLook,
-        Self::FirstPerson,
-        Self::Shake,
-        Self::Quality,
+    pub const GROUPS: [(&'static str, &'static [Self]); 4] = [
+        ("Picture", &[Self::Quality, Self::Shake, Self::Calm]),
+        ("Sound", &[Self::Music, Self::Tune, Self::Sounds]),
+        ("Controls", &[Self::LookSpeed, Self::FlipLook, Self::FirstPerson]),
+        ("Reading", &[Self::Subtitles, Self::TextSize]),
     ];
+    /// What it does, in one line.
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::Subtitles => "Say in words what the animals mean",
+            Self::TextSize => "Bigger words, and everything around them",
+            Self::Music => "How loud the band plays",
+            Self::Tune => "Local means whatever each street plays",
+            Self::Sounds => "Paws, claws, rain and opinions",
+            Self::LookSpeed => "How quickly you turn your head",
+            Self::FlipLook => "Push up to look down, like a pilot",
+            Self::FirstPerson => "Low, close, and full of whiskers",
+            Self::Shake => "How much a hit rattles the picture",
+            Self::Calm => "Menus and maps hold still",
+            Self::Quality => "Fur, grass and shadows. Counts from the next start",
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Subtitles => "Translate animals",
@@ -89,6 +103,7 @@ impl Line {
             Self::FlipLook => "Flip up and down",
             Self::FirstPerson => "See through cat eyes",
             Self::Shake => "Camera shake",
+            Self::Calm => "Less motion",
             Self::Quality => "Picture",
         }
     }
@@ -113,7 +128,7 @@ impl Settings {
             Line::Music => format!("{}%", self.music),
             Line::Sounds => format!("{}%", self.sounds),
             Line::Tune => match self.tune {
-                Tune::Local => "Whatever they play here",
+                Tune::Local => "Local",
                 Tune::Rock => "Rock",
                 Tune::Synthwave => "Synthwave",
                 Tune::Pop => "Pop",
@@ -123,6 +138,7 @@ impl Settings {
             Line::FlipLook => on(self.flip_look),
             Line::FirstPerson => on(self.first_person),
             Line::Shake => format!("{}%", self.shake),
+            Line::Calm => on(self.calm),
             Line::Quality => ["Potato", "Decent", "Fancy"][self.quality.min(2) as usize].into(),
         }
     }
@@ -141,6 +157,7 @@ impl Settings {
             Line::FlipLook => self.flip_look ^= true,
             Line::FirstPerson => self.first_person ^= true,
             Line::Shake => self.shake = stepped(self.shake, by, 25, 0, 100),
+            Line::Calm => self.calm ^= true,
             Line::Quality => self.quality = stepped(u32::from(self.quality), by, 1, 0, 2) as u8,
         }
     }

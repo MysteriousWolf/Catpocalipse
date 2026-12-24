@@ -83,6 +83,8 @@ pub fn start(args: Res<Args>, mut tour: ResMut<Tour>, mut controls: ResMut<Contr
         Some("keys") => _ = say.write(Pressed(Act::ShowControls)),
         Some("create") => _ = say.write(Pressed(Act::NewGame)),
         Some("map") => _ = say.write(Pressed(Act::Map)),
+        Some("clan") => _ = say.write(Pressed(Act::Show(Stage::Clan))),
+        Some("stats") => _ = say.write(Pressed(Act::Show(Stage::Stats))),
         Some("pause") => _ = say.write(Pressed(Act::Pause)),
         _ => {}
     }
@@ -90,6 +92,7 @@ pub fn start(args: Res<Args>, mut tour: ResMut<Tour>, mut controls: ResMut<Contr
 
 /// Takes the controls out of the player's hands.
 pub fn drive(
+    args: Res<Args>,
     time: Res<Time>,
     client: Res<Client>,
     mut streets: ResMut<Streets>,
@@ -98,6 +101,9 @@ pub fn drive(
     mut controls: ResMut<Controls>,
     mut say: MessageWriter<Pressed>,
 ) {
+    if args.get("screen") == Some("wheel") {
+        controls.wheel = Some(Vec2::new(0.8, 0.4));
+    }
     if !tour.on {
         return;
     }

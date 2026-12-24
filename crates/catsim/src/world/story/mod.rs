@@ -8,7 +8,7 @@ mod act_one;
 
 use super::duo::{Duo, START};
 use super::spawn::Newcomer;
-use super::{Clan, GameEvent, Tone, World};
+use super::{Clan, GameEvent, Score, World};
 use crate::ability::{Ability, AbilityKind};
 use crate::cat::{Act, Cat, Gesture, Personality, Posture, Role, Scar};
 use crate::math::{Point, atan2, dist, ease, heading, wrap_angle};
@@ -67,6 +67,9 @@ struct Line {
     text: &'static str,
     sign: Option<Gesture>,
 }
+
+/// Respect for a finished chapter.
+const REWARD: u32 = 25;
 
 const fn line(who: Part, text: &'static str) -> Line {
     Line {
@@ -369,8 +372,12 @@ impl World {
             cat.wounds[1] = 0.3;
         } else {
             self.place(i, story.refuge.x, 0.3, story.refuge.z);
-            let text = "You wake up under a bush with a headache. Try again. Nobody saw. Much.";
-            self.toast(story.player, text, Tone::Bad);
+            self.events.push(GameEvent::Card {
+                to: story.player,
+                word: "Flattened".into(),
+                line: "You wake up under a bush with a headache. Nobody saw. Much.".into(),
+                score: None,
+            });
             if let Some(p) = self.players.iter_mut().find(|p| p.id == story.player) {
                 p.deaths += 1;
             }
@@ -441,7 +448,7 @@ impl World {
             rough,
         });
         if let Some(p) = self.players.iter_mut().find(|p| p.id == story.player) {
-            p.respect += 25;
+            p.respect += REWARD;
         }
         let how = match (loud, rough) {
             (false, false) => "Nobody noticed. Nobody got hurt. Nobody will believe you.",
@@ -449,8 +456,16 @@ impl World {
             (true, false) => "Everybody heard. Nobody bled.",
             (true, true) => "Loud and rough. People will talk.",
         };
-        let text = format!("Done: {}. {how}", mission.title());
-        self.toast(story.player, text, Tone::Good);
+        self.events.push(GameEvent::Card {
+            to: story.player,
+            word: mission.triumph().into(),
+            line: how.into(),
+            score: Some(Score {
+                loud,
+                rough,
+                respect: REWARD,
+            }),
+        });
     }
 
     /// Says the next line when it is time. True while there is more to say.

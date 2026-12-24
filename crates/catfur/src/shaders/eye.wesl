@@ -3,7 +3,7 @@ import bevy_pbr::render::{mesh_view_bindings::{view, lights}, view_transformatio
 import package::shaders::{
     common::hash1,
     bind::{cat, noise_t, noise_s},
-    coat::{is_dog, paint, along},
+    coat::{is_dog, is_fox, paint, along},
     light::{Surf, light_surface, finish},
 };
 
@@ -79,9 +79,9 @@ fn fragment(i: Out) -> @location(0) vec4<f32> {
     c *= 1.0 - smoothstep(0.58, 0.82, r) * 0.96;                                     // limbal ring
     let w = mix(0.1, 0.62, pupil); let hh = mix(0.62, 0.64, pupil); let yy = min(1.0, abs(q.y) / hh);
     let round_ = r / mix(0.24, 0.56, pupil);
-    let slit = select(abs(q.x) / max(0.004, w * pow(max(0.0, 1.0 - pow(yy, mix(1.5, 2.0, pupil))), mix(0.8, 0.5, pupil))), round_, is_dog());
+    let slit = select(abs(q.x) / max(0.004, w * pow(max(0.0, 1.0 - pow(yy, mix(1.5, 2.0, pupil))), mix(0.8, 0.5, pupil))), round_, is_dog() && !is_fox());
     let soft = fwidth(slit) + mix(0.3, 0.12, pupil);
-    let pup = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, slit)) * select(step(abs(q.y), hh), 1.0, is_dog());
+    let pup = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, slit)) * select(step(abs(q.y), hh), 1.0, is_dog() && !is_fox());
     c = mix(c, vec3(0.0025), pup);
     c = mix(c, vec3(0.05, 0.032, 0.026), smoothstep(0.86, 0.95, r));
     // The cornea focuses light on the far side of the iris.

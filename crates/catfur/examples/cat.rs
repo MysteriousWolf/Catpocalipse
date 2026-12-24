@@ -64,7 +64,7 @@ fn setup(mut c: Commands, a: Res<Args>, view: Res<View>, mut meshes: ResMut<Asse
     let coat = a.get("coat").and_then(Coat::named).unwrap_or_else(Coat::brown_tabby);
     let n = a.num("crowd", 1.0) as u32;
     let shape = Shape { age: a.num("age", 1.0), build: a.num("build", 0.0) };
-    let dog = a.get("dog").map(|n| match n { "terrier" => DogShape::terrier(), "guard" => DogShape::guard(), "mongrel" => DogShape::mongrel(), n => DogShape::from_seed(n.parse().unwrap_or(0)) });
+    let dog = a.get("dog").map(|n| match n { "terrier" => DogShape::terrier(), "guard" => DogShape::guard(), "mongrel" => DogShape::mongrel(), "fox" => DogShape::fox(), n => DogShape::from_seed(n.parse().unwrap_or(0)) });
     let coat = match a.get("dog") { Some(d) => Coat::dog(a.get("coat").unwrap_or(d)).unwrap_or_else(|| Coat::dog_from_seed(0)), None => coat };
     let sc = scene(a.get("pose").unwrap_or("stand"), dog.is_some()).expect("no such scene in catbody::demo");
     for i in 0..n {
