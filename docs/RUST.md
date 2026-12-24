@@ -1,7 +1,6 @@
-# Rust rewrite: how it fits together
+# How the code fits together
 
 Engine: Bevy 0.20 (wgpu). Targets: browser (WebAssembly + WebGPU) and native Linux and macOS from the same code.
-The TypeScript game in `src/`, `server/` and `tools/` stays until the Rust one replaces it. Read it as the reference for behaviour; do not extend it.
 
 | Crate | Owns | May depend on |
 |---|---|---|
@@ -10,7 +9,8 @@ The TypeScript game in `src/`, `server/` and `tools/` stays until the Rust one r
 | `catfur` | Bevy plugin: draws a cat from `catbody` output. Skin, muscles, GPU guide hairs, fur shading, eyes | `catbody`, `harness` |
 | `catworld` | Bevy plugin: terrain, buildings, trees, grass, sky, weather, water, materials | `catsim` (town layout only), `harness` |
 | `harness` | Starts any binary or example in a window, a canvas, or as a headless picture | nothing |
-| `game` | Puts it together: input, camera, HUD, audio, network | all |
+| `catsound`, `catmusic` | Animal and town sounds, and music composed while you play | nothing |
+| `game` | Puts it together: input, camera, HUD, menus, title scene, audio, network, and the `server` binary | all |
 
 ## Rules
 

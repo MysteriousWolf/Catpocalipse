@@ -50,7 +50,7 @@ For most of these only the abstract was read.
 ## How it is built
 
 1. **Skeleton.** 70 bones, plus three soft ones: belly pouch and both flanks. The shoulder blade has no joint to the trunk; it slides on the ribs.
-2. **Body.** Muscle and fat volumes are blended as distance fields over the skeleton, meshed, reduced to four levels of detail, and skinned. `cargo run --release -p catbody --features bake --bin bake` writes `assets/cat.bin` and `assets/skeleton.bin` in about 20 seconds. The proportions differ from the old game's, so `public/cat.bin` does not fit this skeleton.
+2. **Body.** Muscle and fat volumes are blended as distance fields over the skeleton, meshed, reduced to four levels of detail, and skinned. `cargo run --release -p catbody --features bake --bin bake` writes `assets/cat.bin` and `assets/skeleton.bin` in about 20 seconds.
 3. **Weight.** Hips and shoulders each have a height and a speed. Gravity pulls them down, every standing leg pushes up according to its load. Steps, stairs and landings use this one mechanism. Landings are damped so that the body stops before the ground.
 4. **Legs.** Each paw has its own clock and stays where it was put until it lifts. The hind limb is solved as a chain of three, the foreleg with a turning shoulder blade.
 5. **Trunk and head.** The back bends in the gallop, hips and chest roll with the load, the neck keeps the head level.

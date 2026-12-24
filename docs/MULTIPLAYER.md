@@ -1,22 +1,21 @@
 # Multiplayer
 
-The client only talks to the `Host` interface in `src/net/host.ts`.
+The client only talks to the `Host` trait in `crates/game/src/host.rs`.
 
-- `LocalHost` runs the world in the tab. This is the default, and it needs no network.
-- `RemoteHost` talks to a server that owns the world. It predicts your own cat with the same `stepMove` code, corrects it on each snapshot, and shows everyone else 130 ms in the past.
+- **Alone:** the world runs in the game itself. This is the default and needs no network. The story is always played this way.
+- **In a friend's town:** a server owns the world (`crates/game/src/net.rs`). Your own cat answers at once, using the same movement code as the server, and is corrected by each snapshot. Everyone else is shown 0.1 s late so that they move smoothly.
 
-The server simulates at 60 Hz, sends snapshots at 15 Hz limited to what is near each player, validates every input, and rate-limits movement so that sending faster does not move you faster.
+The server (`crates/catsim/src/room.rs`) steps the world 60 times a second and sends 15 snapshots a second, limited to what is within 85 m of each player.
 
 ## Run a server
 
 ```fish
-npm ci
-env PORT=8787 SEED=9 MAX_PLAYERS=16 npm run server
+cargo run --release -p game --bin server -- --port 8787 --max 12 --seed 9
 ```
 
-Then choose **Play on a server** on the title screen and enter `ws://localhost:8787`. `GET /` on the same port returns a health check.
+Then choose **Join a friend's town** on the title screen and enter `ws://localhost:8787`.
 
-GitHub Pages is served over HTTPS, so browsers will only connect from it to `wss://`. Put the server behind a TLS proxy such as Caddy:
+GitHub Pages is served over HTTPS, so browsers will only connect from it to `wss://`. Put the server behind a web server with a certificate, such as Caddy:
 
 ```
 cats.example.org {
@@ -26,4 +25,4 @@ cats.example.org {
 
 ## Not built yet
 
-Accounts, server-side saves, several rooms per process, and lag compensation for hits. A hosted world lasts as long as the process does. Snapshots are JSON (about 9 kB with a dozen cats nearby), so a binary delta format is the first thing to add before hosting many players.
+Accounts, server-side saves, several rooms per process, and lag compensation for hits. A town lasts as long as the server runs. Snapshots are text; a compact binary format is the first thing to add before hosting many players.
