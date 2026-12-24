@@ -74,6 +74,16 @@ The story follows two cats: Jinx, a chaotic male, and Thorn, a proud and tough f
 - Fair clues point to them early on.
 - The plot is a bit convoluted on purpose, with several real twists. The draft is in [STORY.md](STORY.md).
 
+## Menus, HUD and map
+
+Presented like a big crime game and played dead straight; the joke is that it is about cats.
+
+- **Title screen:** staged 3D shots in the real town. Cats, dogs and foxes hold film-star and magazine-cover poses with completely serious faces. Comedy, never sexual.
+- **HUD:** a real minimap with health and breath in its rim. Everything else shows up only when it matters.
+- **Map:** drawn from the real town with streets, houses, turf, cat paths and a route to your waypoint.
+- **Menus:** one style for all of them, working with mouse, keyboard, gamepad and touch.
+- The look is our own. Nothing is copied from existing games.
+
 ## How animals talk
 
 Animals make real animal sounds, and subtitles say what they mean. A fun mode turns the subtitles off.
